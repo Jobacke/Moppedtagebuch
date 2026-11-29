@@ -16,6 +16,8 @@ const CURVE_MIN_LEAN = 12;
 const CURVE_MIN_SECONDS = 2;
 // Unterhalb dieser Geschwindigkeit gilt man als stehend (m/s ≈ 7 km/h)
 const MOVING_SPEED = 2;
+// Schräglage zählt erst ab diesem Tempo (m/s ≈ 15 km/h) – sonst würden Seitenständer und Rangieren als Kurve gewertet
+const LEAN_MIN_SPEED = 4;
 
 /* ------------------------------------------------------------------ */
 /* Einlesen                                                            */
@@ -262,7 +264,7 @@ function computeStats(pts, dist) {
     let leanSecs30 = 0;
     for (let i = 0; i < n; i++) {
         const l = pts[i].lean;
-        if (l === null) continue;
+        if (l === null || (pts[i].v ?? 0) < LEAN_MIN_SPEED) continue;
         if (l < leanLeft) { leanLeft = l; leanLeftIdx = i; }
         if (l > leanRight) { leanRight = l; leanRightIdx = i; }
         const dt = i > 0 ? Math.min(5, pts[i].t - pts[i - 1].t) : 0;
