@@ -278,6 +278,32 @@
   grid-template-columns: repeat(6, 1fr);
 }
 
+.nav-label--short {
+  display: none;
+}
+
+/* iPhone-Breite: mehr Platz für die Beschriftungen, kurze Namen für lange Einträge */
+@media (max-width: 440px) {
+  .nav-bar.nav-six {
+    grid-template-columns: 1fr 1fr 1fr 58px 1fr 1fr;
+    padding: 0 4px;
+  }
+  .nav-bar.nav-six .nav-item {
+    font-size: 0.64rem;
+    letter-spacing: -0.01em;
+  }
+  .nav-bar.nav-six .nav-fab {
+    width: 52px;
+    height: 52px;
+  }
+  .nav-item.has-short .nav-label--long {
+    display: none;
+  }
+  .nav-item.has-short .nav-label--short {
+    display: block;
+  }
+}
+
 /* Kurvenchronik-Eingang: Meldung nach automatischer Übernahme */
 .ride-inbox-toast {
   position: fixed;

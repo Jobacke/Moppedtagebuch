@@ -25,7 +25,7 @@ import { createPinRecord, verifyPin } from './utils/pin';
 import './index.css';
 import './tours.css';
 
-const APP_VERSION = '2.0.4';
+const APP_VERSION = '2.0.5';
 
 function parseQuickUrlParams() {
   const params = new URLSearchParams(window.location.search);
@@ -202,12 +202,12 @@ function MainLayout({ onLock }) {
 
   const isMachine = MACHINE_PATHS.includes(location.pathname);
   const tabs = [
-    { path: '/', label: 'Übersicht', icon: <Gauge size={22} />, active: location.pathname === '/' },
+    { path: '/', label: 'Übersicht', short: 'Start', icon: <Gauge size={22} />, active: location.pathname === '/' },
     { path: '/tours', label: 'Touren', icon: <RouteIcon size={22} />, active: location.pathname.startsWith('/tours') },
     { path: '/finance', label: 'Kosten', icon: <Wallet size={22} />, active: location.pathname === '/finance' },
     { fab: true },
     { path: '/service', label: 'Service', icon: <Wrench size={22} />, active: location.pathname === '/service' },
-    { path: '/tech', label: 'Maschine', icon: <MotorbikeIcon size={22} />, active: isMachine },
+    { path: '/tech', label: 'Maschine', short: 'Bike', icon: <MotorbikeIcon size={22} />, active: isMachine },
   ];
 
   return (
@@ -278,12 +278,14 @@ function MainLayout({ onLock }) {
           ) : (
             <button
               key={tab.path}
-              className={`nav-item ${tab.active ? 'active' : ''}`}
+              className={`nav-item ${tab.active ? 'active' : ''}${tab.short ? ' has-short' : ''}`}
               onClick={() => go(tab.path)}
               aria-current={tab.active ? 'page' : undefined}
+              aria-label={tab.label}
             >
               {tab.icon}
-              <span className="nav-label">{tab.label}</span>
+              <span className="nav-label nav-label--long" aria-hidden="true">{tab.label}</span>
+              {tab.short && <span className="nav-label nav-label--short" aria-hidden="true">{tab.short}</span>}
             </button>
           )
         )}
