@@ -26,16 +26,27 @@ export default function UpdateBanner() {
         if (CURRENT_BUILD === 'dev') return undefined;
         let lastCheck = 0;
         let cancelled = false;
+        let firstCheck = true;
 
         const check = async () => {
             const now = Date.now();
             if (now - lastCheck < MIN_GAP) return;
             lastCheck = now;
+            const atStartup = firstCheck;
+            firstCheck = false;
             try {
                 const r = await fetch(`${import.meta.env.BASE_URL}version.json?t=${now}`, { cache: 'no-store' });
                 if (!r.ok) return;
                 const info = await r.json();
-                if (!cancelled && info?.build && info.build !== CURRENT_BUILD) setAvailable(info);
+                if (cancelled || !info?.build || info.build === CURRENT_BUILD) return;
+                // Beim Start (z. B. aus dem Board geöffnet) gleich die neue Version laden – ohne Hinweis.
+                // Nur einmal je neuer Version versuchen, damit nie eine Endlosschleife entsteht.
+                if (atStartup && readAutoReload() !== info.build) {
+                    writeAutoReload(info.build);
+                    reloadToBuild(info.build);
+                    return;
+                }
+                setAvailable(info);
             } catch {
                 /* offline – später erneut */
             }
@@ -58,16 +69,7 @@ export default function UpdateBanner() {
 
     if (!available) return null;
 
-    const reload = () => {
-        // Neue Adresse (?appv=…) erzwingt die frische Startseite statt der gespeicherten
-        try {
-            const url = new URL(window.location.href);
-            url.searchParams.set('appv', String(available.build).slice(0, 12));
-            window.location.replace(url.toString());
-        } catch {
-            window.location.reload();
-        }
-    };
+    const reload = () => reloadToBuild(available.build);
 
     return (
         <div
@@ -116,4 +118,31 @@ export default function UpdateBanner() {
             </button>
         </div>
     );
+}
+
+const AUTO_RELOAD_KEY = 'mopped_auto_reload_build';
+
+function readAutoReload() {
+    try {
+        return sessionStorage.getItem(AUTO_RELOAD_KEY);
+    } catch {
+        return null;
+    }
+}
+
+function writeAutoReload(build) {
+    try {
+        sessionStorage.setItem(AUTO_RELOAD_KEY, build);
+    } catch { /* ignore */ }
+}
+
+/** Neue Adresse (?appv=…) erzwingt die frische Startseite statt der gespeicherten – auch eingebettet im Board. */
+function reloadToBuild(build) {
+    try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('appv', String(build).slice(0, 12));
+        window.location.replace(url.toString());
+    } catch {
+        window.location.reload();
+    }
 }
