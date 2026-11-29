@@ -154,6 +154,18 @@ function ScoreBadge({ score }) {
     );
 }
 
+const CHRONICLE_OPEN_KEY = 'mopped_chronicle_open';
+
+function readChronicleOpen() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(CHRONICLE_OPEN_KEY) || 'null');
+        return saved && typeof saved === 'object' ? saved : {};
+    } catch {
+        return {};
+    }
+}
+
+/** Chronik nach Monaten – jeder Monat klappt auf/zu; der neueste ist anfangs offen, die Auswahl bleibt gespeichert. */
 function Chronicle({ rides, onOpen }) {
     const groups = useMemo(() => {
         const map = new Map();
@@ -165,30 +177,59 @@ function Chronicle({ rides, onOpen }) {
         return [...map.entries()];
     }, [rides]);
 
+    const latest = groups[0]?.[0];
+    const [openState, setOpenState] = useState(readChronicleOpen);
+    const isOpenIn = (state, key) => (key in state ? state[key] : key === latest);
+
+    const toggle = (key) => {
+        setOpenState((prev) => {
+            const next = { ...prev, [key]: !isOpenIn(prev, key) };
+            try {
+                localStorage.setItem(CHRONICLE_OPEN_KEY, JSON.stringify(next));
+            } catch { /* ignore */ }
+            return next;
+        });
+    };
+
     return groups.map(([key, list]) => {
         const km = list.reduce((s, r) => s + (r.distance || 0), 0);
+        const open = isOpenIn(openState, key);
+        const panelId = `chronicle-${key}`;
         return (
             <section key={key}>
-                <div className="section-title-row">
-                    <h3 className="section-title">{formatMonth(`${key}-01`)}</h3>
-                    <span className="stat-sub">{formatDistance(km)}</span>
-                </div>
-                <div className="card list" style={{ padding: 0 }}>
-                    {list.map((r) => (
-                        <button type="button" key={r.id} className="list-row surface-tappable" onClick={() => onOpen(r.id)}>
-                            <RouteThumb shape={r.shape} />
-                            <div className="list-row-main">
-                                <div className="list-row-title">{r.title}</div>
-                                <div className="list-row-sub">
-                                    {formatDate(r.date, { weekday: 'short', day: '2-digit', month: '2-digit' })} · {formatDistance(r.distance)} · {formatDuration(r.movingTime)}
-                                    {r.hasLean && r.leanLeft + r.leanRight > 0 ? ` · max. ${de(Math.max(r.leanLeft, r.leanRight), 1)}°` : ''}
+                <button
+                    type="button"
+                    className="section-title-row chronicle-month"
+                    aria-expanded={open}
+                    aria-controls={panelId}
+                    onClick={() => toggle(key)}
+                >
+                    <h3 className="section-title">
+                        <ChevronRight size={15} className={`chronicle-chevron${open ? ' is-open' : ''}`} aria-hidden="true" />
+                        {formatMonth(`${key}-01`)}
+                    </h3>
+                    <span className="stat-sub">
+                        {list.length} {list.length === 1 ? 'Tour' : 'Touren'} · {formatDistance(km)}
+                    </span>
+                </button>
+                {open && (
+                    <div id={panelId} className="card list" style={{ padding: 0 }}>
+                        {list.map((r) => (
+                            <button type="button" key={r.id} className="list-row surface-tappable" onClick={() => onOpen(r.id)}>
+                                <RouteThumb shape={r.shape} />
+                                <div className="list-row-main">
+                                    <div className="list-row-title">{r.title}</div>
+                                    <div className="list-row-sub">
+                                        {formatDate(r.date, { weekday: 'short', day: '2-digit', month: '2-digit' })} · {formatDistance(r.distance)} · {formatDuration(r.movingTime)}
+                                        {r.hasLean && r.leanLeft + r.leanRight > 0 ? ` · max. ${de(Math.max(r.leanLeft, r.leanRight), 1)}°` : ''}
+                                    </div>
                                 </div>
-                            </div>
-                            <ScoreBadge score={r.curveScore} />
-                            <ChevronRight size={18} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-                        </button>
-                    ))}
-                </div>
+                                <ScoreBadge score={r.curveScore} />
+                                <ChevronRight size={18} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+                            </button>
+                        ))}
+                    </div>
+                )}
             </section>
         );
     });

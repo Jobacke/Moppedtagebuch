@@ -324,3 +324,33 @@
   from { opacity: 0; transform: translate(-50%, -8px); }
   to { opacity: 1; transform: translate(-50%, 0); }
 }
+
+/* Chronik: Monate zum Auf- und Zuklappen */
+.chronicle-month {
+  width: 100%;
+  align-items: center;
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.chronicle-month .section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chronicle-month .stat-sub {
+  margin-top: 0.9rem;
+  white-space: nowrap;
+}
+.chronicle-chevron {
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+.chronicle-chevron.is-open {
+  transform: rotate(90deg);
+}
