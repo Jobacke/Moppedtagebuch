@@ -1,0 +1,267 @@
+
+/* ==========================================================================
+   Kurvenchronik (Reiter „Touren“)
+   ========================================================================== */
+
+.tours-hero {
+  font-family: var(--font-display);
+  font-size: 2.6rem;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  background: linear-gradient(180deg, #ffffff 0%, #c4cad1 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.tours-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.9rem 0.75rem;
+  margin-top: 1.2rem;
+}
+
+.tours-kpi {
+  min-width: 0;
+}
+
+.tours-kpi .stat-value {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.score-badge {
+  min-width: 38px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-contrast);
+  background: var(--metal-silver);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  flex-shrink: 0;
+}
+
+.rank-bubble {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-weight: 800;
+  color: var(--metal-100);
+  background: linear-gradient(160deg, var(--anthracite-500), var(--anthracite-700));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.route-thumb {
+  flex-shrink: 0;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: var(--warn);
+  background: linear-gradient(160deg, var(--anthracite-600), var(--anthracite-800));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.import-list {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.tour-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.4rem 0 0.9rem;
+}
+
+.tour-head .page-title {
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tour-head .page-subtitle {
+  margin: 2px 0 0;
+}
+
+.lean-duel {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 1.1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.lean-duel > div {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.lean-duel .num {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--warn);
+}
+
+/* Karte */
+.track-map {
+  position: relative;
+  overflow: hidden;
+  background: #0e0f11;
+  touch-action: none;
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.track-map:active {
+  cursor: grabbing;
+}
+
+.track-map-tile {
+  position: absolute;
+  width: 256px;
+  height: 256px;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.track-map-canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.track-map-marker {
+  position: absolute;
+  transform: translate(-7px, -7px);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.track-map-marker .dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--marker, #dfe3e8);
+  border: 2px solid #101113;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+
+.track-map-marker .label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(16, 17, 19, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  white-space: nowrap;
+}
+
+.track-map-marker.is-highlight .dot {
+  width: 18px;
+  height: 18px;
+  background: #ffffff;
+  transform: translate(-2px, -2px);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.25);
+}
+
+.track-map-controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.track-map-controls .icon-btn {
+  background: rgba(22, 24, 26, 0.85);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.track-map-attrib {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  font-size: 0.62rem;
+  color: rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+}
+
+/* Profil */
+.profile-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.profile-readout {
+  min-height: 1.4rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.profile-readout b {
+  color: var(--text-primary);
+}
+
+.profile-svg {
+  width: 100%;
+  height: 190px;
+  display: block;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+
+.profile-legend {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
+.lean-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 170px;
+}
+
+.lean-legend-bar {
+  height: 6px;
+  border-radius: 999px;
+}
+
+.lean-legend-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.68rem;
+  color: var(--text-tertiary);
+}
+
+/* Sechs Plätze in der Tab-Leiste (Touren dazugekommen) */
+.nav-bar.nav-six {
+  grid-template-columns: repeat(6, 1fr);
+}

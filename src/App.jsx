@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import { BrowserRouter as Router, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
-import { Lock, Wallet, Wrench, Plus, RefreshCw, Gauge } from 'lucide-react';
+import { Lock, Wallet, Wrench, Plus, RefreshCw, Gauge, Route as RouteIcon } from 'lucide-react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { useDocument, useCollection, triggerManualFirestoreRefresh } from './hooks/useFirestore';
 import Dashboard from './components/Dashboard';
@@ -10,6 +10,8 @@ import Finance from './components/Finance';
 import Service from './components/Service';
 import Accessories from './components/Accessories';
 import Gallery from './components/Gallery';
+import Tours from './components/Tours';
+import TourDetail from './components/TourDetail';
 import MachineSection from './components/MachineSection';
 import Login from './components/Login';
 import PinLock from './components/PinLock';
@@ -20,8 +22,9 @@ import BikeEmblem from './components/BikeEmblem';
 import MotorbikeIcon from './components/MotorbikeIcon';
 import { createPinRecord, verifyPin } from './utils/pin';
 import './index.css';
+import './tours.css';
 
-const APP_VERSION = 'v1.25';
+const APP_VERSION = 'v1.26';
 
 function parseQuickUrlParams() {
   const params = new URLSearchParams(window.location.search);
@@ -199,6 +202,7 @@ function MainLayout({ onLock }) {
   const isMachine = MACHINE_PATHS.includes(location.pathname);
   const tabs = [
     { path: '/', label: 'Übersicht', icon: <Gauge size={22} />, active: location.pathname === '/' },
+    { path: '/tours', label: 'Touren', icon: <RouteIcon size={22} />, active: location.pathname.startsWith('/tours') },
     { path: '/finance', label: 'Kosten', icon: <Wallet size={22} />, active: location.pathname === '/finance' },
     { fab: true },
     { path: '/service', label: 'Service', icon: <Wrench size={22} />, active: location.pathname === '/service' },
@@ -231,6 +235,8 @@ function MainLayout({ onLock }) {
       <main className="app-main">
         <Routes>
           <Route path="/" element={<Dashboard onOpenQuickEntry={openQuick} onNavigate={go} />} />
+          <Route path="/tours" element={<Tours onNavigate={go} />} />
+          <Route path="/tours/:id" element={<TourDetail onNavigate={go} />} />
           <Route path="/finance" element={<Finance />} />
           <Route path="/service" element={<Service />} />
           <Route path="/tech" element={<MachineSection onNavigate={go}><TechnicalData /></MachineSection>} />
@@ -252,7 +258,7 @@ function MainLayout({ onLock }) {
         onClearParams={clearUrlParams}
       />
 
-      <nav className="nav-bar" aria-label="Hauptnavigation">
+      <nav className="nav-bar nav-six" aria-label="Hauptnavigation">
         {tabs.map((tab) =>
           tab.fab ? (
             <button
