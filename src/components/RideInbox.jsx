@@ -61,10 +61,14 @@ export default function RideInbox({ onOpenTours }) {
 
     if (!notice) return null;
 
-    const done = [...notice.added, ...notice.replaced];
-    const text = done.length
-        ? `${done.length === 1 ? 'Neue Tour übernommen' : `${done.length} neue Touren übernommen`}: ${done.join(', ')}`
-        : 'Touren aus RideLink waren schon vorhanden.';
+    const parts = [];
+    if (notice.added.length) {
+        parts.push(`${notice.added.length === 1 ? 'Neue Tour übernommen' : `${notice.added.length} neue Touren übernommen`}: ${notice.added.join(', ')}`);
+    }
+    if (notice.replaced.length) {
+        parts.push(`${notice.replaced.length === 1 ? 'Tour aktualisiert' : `${notice.replaced.length} Touren aktualisiert`}: ${notice.replaced.join(', ')}`);
+    }
+    const text = parts.length ? parts.join(' · ') : 'Touren aus RideLink waren schon vorhanden.';
 
     return (
         <div className="ride-inbox-toast" role="status">

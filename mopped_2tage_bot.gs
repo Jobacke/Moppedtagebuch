@@ -865,12 +865,17 @@ function handleRideLinkSync(payload) {
 
   const kmToService = Math.max(0, nextService - newKm);
   const diffStr = diff > 0 ? ` (+${diff.toLocaleString("de-DE")} km)` : "";
+  // Hinweis auf die Kurvenchronik zuerst – iOS kürzt lange Mitteilungen hinten ab
   const tourHint = diff >= CONFIG.RIDE_MIN_KM
-    ? " • Neue Tour? Fahrt öffnen → Teilen → JSON → Kurvenchronik"
+    ? `🗺️ Neue Tour (+${diff.toLocaleString("de-DE")} km) für die Kurvenchronik? Tour öffnen → drei Punkte → JSON → Kurvenchronik\n`
     : "";
-  const msg = `✅ ${CONFIG.BIKE_NAME}: ${newKm.toLocaleString("de-DE")} km${diffStr} gespeichert! • Service in ${kmToService.toLocaleString("de-DE")} km${batterySuffix}${tourHint}`;
+  const msg = `${tourHint}✅ ${CONFIG.BIKE_NAME}: ${newKm.toLocaleString("de-DE")} km${diffStr} gespeichert! • Service in ${kmToService.toLocaleString("de-DE")} km${batterySuffix}`;
 
   Logger.log("📱 RideLink-Webhook Sync: " + msg);
+
+  if (diff >= CONFIG.RIDE_MIN_KM) {
+    sendKurvenchronikReminderMail(diff, newKm);
+  }
 
   return buildWebhookResponse(
     true,
@@ -892,6 +897,36 @@ function handleRideLinkSync(payload) {
 // 🗺️ KURVENCHRONIK – TOUREN AUS RIDELINK ÜBER DAS TEILEN-MENÜ
 // ============================================================================
 
+/**
+ * Erinnerungs-Mail, wenn beim km-Abgleich mindestens RIDE_MIN_KM dazugekommen sind –
+ * bleibt im Posteingang, bis die Tour in die Kurvenchronik geteilt ist.
+ * (Betreff bewusst ohne „Mopped-Check“, damit der Antwort-Bot sie nicht auswertet.)
+ */
+function sendKurvenchronikReminderMail(diffKm, newKm) {
+  try {
+    const kmStr = diffKm.toLocaleString("de-DE");
+    const dateStr = Utilities.formatDate(new Date(), "Europe/Berlin", "dd.MM.yyyy");
+    MailApp.sendEmail({
+      to: CONFIG.RECIPIENT_EMAIL,
+      subject: `🗺️ Kurvenchronik: neue Tour (+${kmStr} km) teilen`,
+      htmlBody: `
+        <div style="font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#1d1f22">
+          <p>Seit dem letzten Abgleich sind <b>${kmStr} km</b> dazugekommen (Stand ${newKm.toLocaleString("de-DE")} km, ${dateStr}).</p>
+          <p>Tour in die Kurvenchronik übernehmen:</p>
+          <ol>
+            <li>RideLink öffnen → <b>Tour öffnen</b></li>
+            <li><b>drei Punkte</b> → <b>JSON</b></li>
+            <li>im Teilen-Menü <b>Kurvenchronik</b> wählen</li>
+          </ol>
+          <p style="color:#6b7078;font-size:13px">Touren unter ${CONFIG.RIDE_MIN_KM} km werden automatisch ignoriert. Danach kann diese Mail gelöscht werden.</p>
+          <p><a href="${CONFIG.APP_URL}/tours">Kurvenchronik öffnen</a></p>
+        </div>`
+    });
+  } catch (e) {
+    Logger.log("Kurvenchronik-Mail nicht gesendet: " + e);
+  }
+}
+
 const RIDE_INBOX_CHUNK = 700000; // Zeichen je Firestore-Dokument (Limit 1 MB)
 
 /**
@@ -911,6 +946,10 @@ function handleRideUpload(rawFile, params) {
   }
   if (text.charAt(0) === "<") {
     return buildWebhookResponse(false, "⚠️ Das ist eine GPX-Datei – bitte in RideLink „JSON“ wählen (nur JSON enthält die Schräglage).", {}, format);
+  }
+  // RideLink teilt neben der Datei auch einen Begleittext mit – den still ignorieren (leere Antwort = keine Mitteilung)
+  if (text.charAt(0) !== "{") {
+    return buildWebhookResponse(true, "", { skipped: true, reason: "not_json" }, format);
   }
 
   let json;

@@ -3,7 +3,7 @@
 Nach einer Tour schickst du die Fahrt direkt aus der **RideLink-App** in die Kurvenchronik des Moppedtagebuchs –
 ohne Mac, ohne Datei-Import. Fahrten unter **18 km** werden automatisch ignoriert.
 
-**Ablauf später:** RideLink → Fahrt öffnen → Teilen-Symbol oben rechts → **JSON** → im Teilen-Menü **„Kurvenchronik“**
+**Ablauf später:** RideLink → Tour öffnen → **drei Punkte** → **JSON** → im Teilen-Menü **„Kurvenchronik“**
 → Mitteilung „✅ … liegt bereit“ → beim nächsten Öffnen des Moppedtagebuchs ist die Tour da.
 
 ---
@@ -59,7 +59,7 @@ Wiederholung beenden
 
 ## Schritt 3: Test
 
-RideLink → eine Fahrt über 18 km öffnen → Teilen-Symbol → **JSON** → im Teilen-Menü **„Kurvenchronik“**
+RideLink → eine Fahrt über 18 km öffnen → **drei Punkte** → **JSON** → im Teilen-Menü **„Kurvenchronik“**
 (falls nicht sichtbar: ganz unten „Aktionen bearbeiten …“ und Kurvenchronik als Favorit hinzufügen).
 
 Erwartete Mitteilung:
@@ -75,7 +75,7 @@ Ein Tipp auf die Meldung öffnet die Touren.
 ## Was sonst noch passiert
 
 * **Hinweis beim km-Abgleich:** Erkennt der km-Kurzbefehl beim Öffnen von RideLink ein Plus von mindestens 18 km,
-  steht im Banner zusätzlich „Neue Tour? Fahrt öffnen → Teilen → JSON → Kurvenchronik“.
+  steht im Banner zusätzlich „Neue Tour? Tour öffnen → drei Punkte → JSON → Kurvenchronik“.
 * **Doppelt geteilt?** Kein Problem – die Fahrt wird nur aktualisiert, nicht doppelt angelegt.
   Ein selbst vergebener Tourname bleibt erhalten.
 * **GPX geteilt?** Wird abgelehnt mit Hinweis, JSON zu nehmen (nur JSON enthält die Schräglage).

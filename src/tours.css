@@ -26,10 +26,22 @@
   min-width: 0;
 }
 
-.tours-kpi .stat-value {
+.tours-kpi .stat-value,
+.tours-kpi .stat-label {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.tours-kpi .stat-label svg {
+  flex-shrink: 0;
+}
+
+/* Schmale Bildschirme (iPhone, im Board eingebettet): zwei Spalten, damit nichts abgeschnitten wird */
+@media (max-width: 460px) {
+  .tours-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .score-badge {
