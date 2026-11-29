@@ -38,8 +38,8 @@ const CONFIG = {
   FIREBASE_UID: "",
   FIREBASE_REFRESH_TOKEN: "",
 
-  // Geheim-Token für den RideLink iPhone-Kurzbefehl (Webhook)
-  WEBHOOK_SECRET: "RL-7vK9mP4xN2qW8zB5cH3jF",
+  // Geheim-Token für die iPhone-Kurzbefehle (Webhook) steht NICHT im Code, sondern in
+  // Projekteinstellungen (Zahnrad) → Skripteigenschaften → WEBHOOK_SECRET
   RIDELINK_MAX_SINGLE_JUMP_KM: 15000,
 
   // Kurvenchronik: Touren erst ab dieser Länge übernehmen (km)
@@ -630,7 +630,8 @@ function doPost(e) {
 }
 
 function isValidWebhookToken(token) {
-  return Boolean(token) && String(token).trim() === String(CONFIG.WEBHOOK_SECRET).trim();
+  const secret = String(PropertiesService.getScriptProperties().getProperty("WEBHOOK_SECRET") || "").trim();
+  return Boolean(secret) && Boolean(token) && String(token).trim() === secret;
 }
 
 function isTruthyFlag(val) {

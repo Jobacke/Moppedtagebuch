@@ -1,5 +1,7 @@
 # 🏍️ RideLink → Moppedtagebuch (iPhone-Kurzbefehl, Variante B)
 
+> **DEIN_TOKEN** steht nicht im Code: Apps Script → Projekteinstellungen (Zahnrad) → Skripteigenschaften → `WEBHOOK_SECRET`.
+
 Mit dieser Einrichtung überträgst du deinen aktuellen Kilometerstand direkt aus der **RideLink iPhone-App** komplett **lautlos im Hintergrund** in dein Moppedtagebuch (`tagebuch.vjbackhaus.de`) – ohne Safari zu öffnen und ohne Abtippen.
 
 ---
@@ -19,7 +21,7 @@ Mit dieser Einrichtung überträgst du deinen aktuellen Kilometerstand direkt au
 ### Kurzer Funktionstest im Browser
 Öffne diese URL einmal im Browser (mit deiner kopierten Web-App-URL):
 ```text
-DEINE_WEBAPP_URL?token=RL-7vK9mP4xN2qW8zB5cH3jF
+DEINE_WEBAPP_URL?token=DEIN_TOKEN
 ```
 Erwartete Antwort:
 > `✅ Moppedtagebuch RideLink-Webhook aktiv! Versys 1000 SE steht aktuell bei ... km.`
@@ -41,7 +43,7 @@ Füge nacheinander genau diese **4 Aktionen** hinzu:
      * **Methode:** `POST`
      * **Anfragetext:** `JSON`
      * Tippe zweimal auf **„Neues Feld hinzufügen“ → „Text“**:
-       * Schlüssel: `token` → Text: `RL-7vK9mP4xN2qW8zB5cH3jF`
+       * Schlüssel: `token` → Text: `DEIN_TOKEN`
        * Schlüssel: `ocrText` → Text: *(Variable **Text aus Bild** auswählen)*
 4. **Mitteilung anzeigen**
    * Text: *(Variable **Inhalte von URL** auswählen)*

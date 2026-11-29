@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Lokale Ausgaben (können Zugangsdaten enthalten)
+Claude outputs/
