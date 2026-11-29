@@ -18,13 +18,14 @@ import PinLock from './components/PinLock';
 import QuickEntryModal from './components/QuickEntryModal';
 import ErrorBoundary from './components/ErrorBoundary';
 import UpdateBanner from './components/UpdateBanner';
+import RideInbox from './components/RideInbox';
 import BikeEmblem from './components/BikeEmblem';
 import MotorbikeIcon from './components/MotorbikeIcon';
 import { createPinRecord, verifyPin } from './utils/pin';
 import './index.css';
 import './tours.css';
 
-const APP_VERSION = '1.27.0';
+const APP_VERSION = '1.29.0';
 
 function parseQuickUrlParams() {
   const params = new URLSearchParams(window.location.search);
@@ -246,6 +247,8 @@ function MainLayout({ onLock }) {
           <Route path="/gallery" element={<MachineSection onNavigate={go}><Gallery /></MachineSection>} />
         </Routes>
       </main>
+
+      <RideInbox onOpenTours={() => go('/tours')} />
 
       <QuickEntryModal
         isOpen={isQuickModalOpen}

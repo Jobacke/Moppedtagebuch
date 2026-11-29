@@ -16,6 +16,11 @@
  *    - Der iPhone-Kurzbefehl sendet den OCR-Text aus dem RideLink-Screenshot
  *      per POST (JSON: { token, ocrText }) direkt an diese URL.
  *
+ * 3) Kurvenchronik – Touren aus RideLink teilen (iPhone-Teilen-Menü):
+ *    - Kurzbefehl „Kurvenchronik“ schickt die exportierte RideLink-JSON-Datei per POST
+ *      an diese URL (?token=...&action=ride). Das Script legt die Fahrt (ab 18 km) in
+ *      den Eingang users/{uid}/ride_inbox; das Moppedtagebuch übernimmt sie beim Öffnen.
+ *
  * Einfach speichern (Cmd + S) und oben auf "▷ Ausführen" klicken!
  */
 
@@ -35,7 +40,10 @@ const CONFIG = {
 
   // Geheim-Token für den RideLink iPhone-Kurzbefehl (Webhook)
   WEBHOOK_SECRET: "RL-7vK9mP4xN2qW8zB5cH3jF",
-  RIDELINK_MAX_SINGLE_JUMP_KM: 15000
+  RIDELINK_MAX_SINGLE_JUMP_KM: 15000,
+
+  // Kurvenchronik: Touren erst ab dieser Länge übernehmen (km)
+  RIDE_MIN_KM: 18
 };
 
 /**
@@ -587,6 +595,12 @@ function doGet(e) {
  * Erwartet JSON: { "token": "...", "ocrText": "<Text aus Bild>", "silentIfUnchanged": false }
  */
 function doPost(e) {
+  // Kurvenchronik: geteilte RideLink-Datei (?action=ride, Datei als Anfragetext)
+  if (e && e.parameter && String(e.parameter.action || "").toLowerCase() === "ride") {
+    const rawFile = (e.postData && e.postData.contents) ? String(e.postData.contents) : "";
+    return handleRideUpload(rawFile, e.parameter);
+  }
+
   let payload = {};
   if (e && e.postData && e.postData.contents) {
     const raw = String(e.postData.contents);
@@ -851,7 +865,10 @@ function handleRideLinkSync(payload) {
 
   const kmToService = Math.max(0, nextService - newKm);
   const diffStr = diff > 0 ? ` (+${diff.toLocaleString("de-DE")} km)` : "";
-  const msg = `✅ ${CONFIG.BIKE_NAME}: ${newKm.toLocaleString("de-DE")} km${diffStr} gespeichert! • Service in ${kmToService.toLocaleString("de-DE")} km${batterySuffix}`;
+  const tourHint = diff >= CONFIG.RIDE_MIN_KM
+    ? " • Neue Tour? Fahrt öffnen → Teilen → JSON → Kurvenchronik"
+    : "";
+  const msg = `✅ ${CONFIG.BIKE_NAME}: ${newKm.toLocaleString("de-DE")} km${diffStr} gespeichert! • Service in ${kmToService.toLocaleString("de-DE")} km${batterySuffix}${tourHint}`;
 
   Logger.log("📱 RideLink-Webhook Sync: " + msg);
 
@@ -869,6 +886,133 @@ function handleRideLinkSync(payload) {
     },
     format
   );
+}
+
+// ============================================================================
+// 🗺️ KURVENCHRONIK – TOUREN AUS RIDELINK ÜBER DAS TEILEN-MENÜ
+// ============================================================================
+
+const RIDE_INBOX_CHUNK = 700000; // Zeichen je Firestore-Dokument (Limit 1 MB)
+
+/**
+ * Nimmt eine aus RideLink exportierte JSON-Datei an und legt sie in den Eingang
+ * users/{uid}/ride_inbox (Kopf) + users/{uid}/ride_inbox_parts (Inhalt in Teilen).
+ * Ausgewertet wird erst im Moppedtagebuch – mit demselben Code wie beim Datei-Import.
+ */
+function handleRideUpload(rawFile, params) {
+  const format = String((params && params.format) || "text").toLowerCase();
+  if (!params || !isValidWebhookToken(params.token)) {
+    return buildWebhookResponse(false, "❌ Ungültiges Token.", {}, format);
+  }
+
+  const text = String(rawFile || "").replace(/^﻿/, "").trim();
+  if (!text) {
+    return buildWebhookResponse(false, "⚠️ Keine Datei empfangen.", {}, format);
+  }
+  if (text.charAt(0) === "<") {
+    return buildWebhookResponse(false, "⚠️ Das ist eine GPX-Datei – bitte in RideLink „JSON“ wählen (nur JSON enthält die Schräglage).", {}, format);
+  }
+
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch (err) {
+    return buildWebhookResponse(false, "⚠️ Datei ist kein gültiges RideLink-JSON.", {}, format);
+  }
+
+  const ride = json && json.ride;
+  if (!ride || !ride.id) {
+    return buildWebhookResponse(false, "⚠️ Keine RideLink-Fahrt in der Datei gefunden.", {}, format);
+  }
+
+  const title = ride.title || "Tour";
+  const km = (Number(ride.summary && ride.summary.distance) || 0) / 1000;
+  const kmStr = km.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+  if (km < CONFIG.RIDE_MIN_KM) {
+    return buildWebhookResponse(true, `ℹ️ ${title} (${kmStr} km) – unter ${CONFIG.RIDE_MIN_KM} km, nicht übernommen.`, { skipped: true }, format);
+  }
+
+  // Nur die Felder behalten, die die Kurvenchronik braucht (spart gut die Hälfte)
+  const rows = Array.isArray(json.data) ? json.data : [];
+  const slimRows = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (r.gpsLat === null || r.gpsLat === undefined || r.gpsLon === null || r.gpsLon === undefined) continue;
+    slimRows.push({
+      date: r.date,
+      gpsTimestamp: r.gpsTimestamp,
+      gpsLat: r.gpsLat,
+      gpsLon: r.gpsLon,
+      gpsHeight: r.gpsHeight,
+      gpsSpeed: r.gpsSpeed,
+      gyroLeaningAngle: r.gyroLeaningAngle
+    });
+  }
+  const slim = {
+    ride: {
+      id: ride.id,
+      title: ride.title || null,
+      date: ride.date || null,
+      startLocation: ride.startLocation || null,
+      endLocation: ride.endLocation || null,
+      summary: ride.summary || null
+    },
+    data: slimRows
+  };
+  if (slimRows.length < 2 && Array.isArray(json.path)) slim.path = json.path;
+
+  const body = JSON.stringify(slim);
+  const parts = [];
+  for (let i = 0; i < body.length; i += RIDE_INBOX_CHUNK) parts.push(body.substring(i, i + RIDE_INBOX_CHUNK));
+
+  const authData = getFirebaseAuth();
+  if (!authData) {
+    return buildWebhookResponse(false, "❌ Keine Verbindung zu Firebase – bitte Token in Apps Script prüfen.", {}, format);
+  }
+
+  const rideId = String(ride.id);
+  const base = `https://firestore.googleapis.com/v1/projects/${CONFIG.FIREBASE_PROJECT_ID}/databases/(default)/documents/users/${authData.uid}`;
+  const headers = { "Authorization": "Bearer " + authData.idToken, "Referer": CONFIG.APP_URL + "/" };
+
+  // Erst die Teile, dann den Kopf – so sieht die App nie eine halbe Fahrt
+  for (let i = 0; i < parts.length; i++) {
+    const res = UrlFetchApp.fetch(`${base}/ride_inbox_parts/${rideId}_${i}`, {
+      method: "patch",
+      contentType: "application/json",
+      headers: headers,
+      payload: JSON.stringify({ fields: {
+        rideId: { stringValue: rideId },
+        index: { integerValue: String(i) },
+        data: { stringValue: parts[i] }
+      } }),
+      muteHttpExceptions: true
+    });
+    if (res.getResponseCode() !== 200) {
+      Logger.log("❌ Kurvenchronik-Eingang (Teil " + i + "): " + res.getResponseCode() + " " + res.getContentText());
+      return buildWebhookResponse(false, "❌ Fehler beim Speichern in Firebase.", {}, format);
+    }
+  }
+
+  const head = UrlFetchApp.fetch(`${base}/ride_inbox/${rideId}`, {
+    method: "patch",
+    contentType: "application/json",
+    headers: headers,
+    payload: JSON.stringify({ fields: {
+      rideId: { stringValue: rideId },
+      title: { stringValue: title },
+      distance: { doubleValue: Math.round(km * 10) / 10 },
+      parts: { integerValue: String(parts.length) },
+      receivedAt: { stringValue: new Date().toISOString() }
+    } }),
+    muteHttpExceptions: true
+  });
+  if (head.getResponseCode() !== 200) {
+    Logger.log("❌ Kurvenchronik-Eingang (Kopf): " + head.getResponseCode() + " " + head.getContentText());
+    return buildWebhookResponse(false, "❌ Fehler beim Speichern in Firebase.", {}, format);
+  }
+
+  Logger.log("🗺️ Kurvenchronik: " + title + " (" + kmStr + " km) im Eingang, " + parts.length + " Teil(e)");
+  return buildWebhookResponse(true, `✅ ${title} (${kmStr} km) liegt bereit – wird beim Öffnen des Moppedtagebuchs übernommen.`, { rideId: rideId, parts: parts.length }, format);
 }
 
 /**

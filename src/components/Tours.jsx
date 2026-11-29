@@ -292,7 +292,7 @@ function OverviewMap({ rides }) {
 function ImportResult({ result, onClose }) {
     const rows = [
         { label: 'Neu importiert', items: result.added },
-        { label: 'Ersetzt (jetzt mit Schräglage)', items: result.replaced },
+        { label: 'Aktualisiert', items: result.replaced },
         { label: 'Schon vorhanden', items: result.skipped },
         { label: 'Fehler', items: result.failed, danger: true },
     ].filter((r) => r.items.length);

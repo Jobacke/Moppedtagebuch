@@ -195,8 +195,25 @@ function toLocalIso(d) {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/** Gleitender Median (Fenster zentriert) – entfernt einzelne Messfehler wie GPS-Sprünge oder Sensor-Zucken. */
+function rollingMedian(arr, size) {
+    const half = Math.floor(size / 2);
+    return arr.map((x, i) => {
+        if (x === null || x === undefined) return null;
+        const w = [];
+        for (let k = Math.max(0, i - half); k <= Math.min(arr.length - 1, i + half); k++) {
+            if (arr[k] !== null && arr[k] !== undefined) w.push(arr[k]);
+        }
+        w.sort((a, b) => a - b);
+        return w[Math.floor(w.length / 2)];
+    });
+}
+
 function computeStats(pts, dist) {
     const n = pts.length;
+    // Höchstwerte nur aus geglätteten Reihen: Tempo über 5 s, Schräglage über 3 s
+    const vMed = rollingMedian(pts.map((p) => p.v), 5);
+    const leanMed = rollingMedian(pts.map((p) => p.lean), 3);
     let movingTime = 0;
     let vMax = 0;
     let eleMax = -Infinity;
@@ -208,7 +225,7 @@ function computeStats(pts, dist) {
             const dt = p.t - pts[i - 1].t;
             if (dt <= 30 && (p.v ?? 0) >= MOVING_SPEED) movingTime += dt;
         }
-        if ((p.v ?? 0) > vMax) vMax = p.v;
+        if ((vMed[i] ?? 0) > vMax) vMax = vMed[i];
         if (p.ele !== null) {
             if (p.ele > eleMax) { eleMax = p.ele; eleMaxIdx = i; }
             if (p.ele < eleMin) eleMin = p.ele;
@@ -263,8 +280,8 @@ function computeStats(pts, dist) {
     let leanSecs20 = 0;
     let leanSecs30 = 0;
     for (let i = 0; i < n; i++) {
-        const l = pts[i].lean;
-        if (l === null || (pts[i].v ?? 0) < LEAN_MIN_SPEED) continue;
+        const l = leanMed[i];
+        if (l === null || (vMed[i] ?? 0) < LEAN_MIN_SPEED) continue;
         if (l < leanLeft) { leanLeft = l; leanLeftIdx = i; }
         if (l > leanRight) { leanRight = l; leanRightIdx = i; }
         const dt = i > 0 ? Math.min(5, pts[i].t - pts[i - 1].t) : 0;
@@ -274,13 +291,13 @@ function computeStats(pts, dist) {
         const side = l <= -CURVE_MIN_LEAN ? 'L' : l >= CURVE_MIN_LEAN ? 'R' : null;
         if (side && run && run.side === side && pts[i].t - pts[run.end].t <= 2) {
             run.end = i;
-            if (Math.abs(l) > Math.abs(pts[run.peak].lean)) run.peak = i;
+            if (Math.abs(l) > Math.abs(leanMed[run.peak])) run.peak = i;
         } else if (side) {
-            if (run) closeRun(run, pts, curves);
+            if (run) closeRun(run, pts, curves, leanMed, vMed);
             run = { side, start: i, end: i, peak: i };
         }
     }
-    if (run) closeRun(run, pts, curves);
+    if (run) closeRun(run, pts, curves, leanMed, vMed);
 
     // Kurvenscore 0–100: Kurvigkeit der Strecke (Grad/km) auf eine Sättigungskurve gelegt.
     // ≈ 40 bei 60 °/km (kurvige Landstraße), ≈ 75 bei 150 °/km, ≈ 95 ab 330 °/km (Passstraße mit Kehren).
@@ -312,14 +329,14 @@ function computeStats(pts, dist) {
     };
 }
 
-function closeRun(run, pts, curves) {
+function closeRun(run, pts, curves, leanMed, vMed) {
     const secs = pts[run.end].t - pts[run.start].t + 1;
     if (secs < CURVE_MIN_SECONDS) return;
     const p = pts[run.peak];
     curves.push({
         side: run.side,
-        lean: Math.round(Math.abs(p.lean) * 10) / 10,
-        speed: Math.round((p.v ?? 0) * 3.6),
+        lean: Math.round(Math.abs(leanMed[run.peak]) * 10) / 10,
+        speed: Math.round((vMed[run.peak] ?? 0) * 3.6),
         secs,
         idx: run.peak,
         lat: p.lat,
