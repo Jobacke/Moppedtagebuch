@@ -140,6 +140,107 @@ export function serviceHeadline(status) {
     return 'nicht geplant';
 }
 
+export const DEFAULT_HU_AU = '04/2027';
+
+const MONTH_NAMES = [
+    'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni',
+    'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'
+];
+
+/**
+ * Parst ein HU/AU-Datum aus MM/JJJJ, MM.JJJJ, JJJJ-MM, JJJJ-MM-TT oder TT.MM.JJJJ.
+ * HU/AU gilt in Deutschland bis zum letzten Tag des jeweiligen Monats.
+ */
+export function parseHuAu(value) {
+    if (!value) return null;
+    const str = String(value).trim();
+    if (!str) return null;
+    let month = 0;
+    let year = 0;
+    let m = str.match(/^(\d{1,2})\s*[/.-]\s*(\d{4})$/);
+    if (m) {
+        month = Number(m[1]);
+        year = Number(m[2]);
+    } else if ((m = str.match(/^(\d{4})[-/.](\d{1,2})(?:[-/.]\d{1,2})?$/))) {
+        year = Number(m[1]);
+        month = Number(m[2]);
+    } else if ((m = str.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/))) {
+        month = Number(m[2]);
+        year = Number(m[3]);
+    } else {
+        return null;
+    }
+    if (month < 1 || month > 12 || year < 2000 || year > 2100) return null;
+    const mm = String(month).padStart(2, '0');
+    const dueDate = new Date(year, month, 0); // letzter Tag des Monats
+    const dd = String(dueDate.getDate()).padStart(2, '0');
+    return {
+        year,
+        month,
+        label: `${mm}/${year}`,
+        monthName: `${MONTH_NAMES[month - 1]} ${year}`,
+        isoMonth: `${year}-${mm}`,
+        dueDate,
+        dueDateIso: `${year}-${mm}-${dd}`
+    };
+}
+
+export function formatHuAu(value) {
+    const parsed = parseHuAu(value);
+    return parsed ? parsed.label : (value ? String(value) : '–');
+}
+
+/**
+ * HU/AU-Status aus Technik-Daten (nextHuAu = "MM/JJJJ", Standard: "04/2027").
+ * level: 'ok' | 'warn' (<= 2 Monate inkl. Fälligkeitsmonat) | 'danger' (überfällig) | 'unknown'
+ */
+export function computeHuAuStatus(techData, now = new Date()) {
+    const raw = techData?.nextHuAu !== undefined ? techData.nextHuAu : DEFAULT_HU_AU;
+    const parsed = parseHuAu(raw);
+    if (!parsed) {
+        return { parsed: null, label: '', monthName: '', monthsLeft: null, daysLeft: null, progress: null, level: 'unknown' };
+    }
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const monthsLeft = (parsed.year - today.getFullYear()) * 12 + (parsed.month - (today.getMonth() + 1));
+    const daysLeft = Math.round((parsed.dueDate - today) / 86400000);
+    // 24-Monats-Intervall für die Fortschrittsanzeige
+    const progress = Math.min(1, Math.max(0, (730 - daysLeft) / 730));
+
+    let level = 'ok';
+    if (monthsLeft < 0 || daysLeft < 0) level = 'danger';
+    else if (monthsLeft <= 2) level = 'warn';
+
+    return {
+        parsed,
+        label: parsed.label,
+        monthName: parsed.monthName,
+        dueDateIso: parsed.dueDateIso,
+        monthsLeft,
+        daysLeft,
+        progress,
+        level
+    };
+}
+
+export function huAuHeadline(status) {
+    if (!status?.parsed) return 'nicht geplant';
+    if (status.monthsLeft < 0) {
+        const m = Math.abs(status.monthsLeft);
+        return m === 1 ? '1 Monat überfällig' : `${m} Monate überfällig`;
+    }
+    if (status.monthsLeft === 0) return 'diesen Monat fällig';
+    if (status.monthsLeft === 1) return 'noch 1 Monat';
+    return `noch ${status.monthsLeft} Monate`;
+}
+
+export function huAuStatusPillLabel(status) {
+    if (!status?.parsed) return 'Nicht geplant';
+    if (status.level === 'danger') return 'Überfällig';
+    if (status.monthsLeft === 0) return 'Diesen Monat';
+    if (status.level === 'warn') return 'Bald fällig';
+    return 'Alles im Plan';
+}
+
 export const STATUS_CLASS = {
     ok: 'status-ok',
     warn: 'status-warn',

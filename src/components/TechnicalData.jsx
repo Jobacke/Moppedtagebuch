@@ -4,7 +4,7 @@ import { useDocument } from '../hooks/useFirestore';
 import { useAuth } from '../contexts/AuthContext';
 import { LoadingBlock } from './ui';
 import ChangePinSheet from './ChangePinSheet';
-import { formatKm, formatDate } from '../utils/format';
+import { formatKm, formatDate, formatHuAu, parseHuAu, DEFAULT_HU_AU } from '../utils/format';
 
 const DEFAULTS = {
     manufacturer: 'Kawasaki',
@@ -13,6 +13,7 @@ const DEFAULTS = {
     licensePlate: 'M-N 594',
     currentKm: '12450',
     nextServiceDue: '15000',
+    nextHuAu: DEFAULT_HU_AU,
     vin: '',
     engine: '1043 ccm Inline-4',
     power: '120 PS (88 kW)',
@@ -37,10 +38,11 @@ const GROUPS = [
         ]
     },
     {
-        title: 'Laufleistung',
+        title: 'Laufleistung & Termine',
         fields: [
             ['currentKm', 'KM-Stand', 'km'],
-            ['nextServiceDue', 'Nächster Service bei', 'km']
+            ['nextServiceDue', 'Nächster Service bei', 'km'],
+            ['nextHuAu', 'Nächste HU / AU', 'huau']
         ]
     },
     {
@@ -81,16 +83,24 @@ const TechnicalData = () => {
 
     useEffect(() => {
         if (remoteData && !isEditing) {
-            setLocalData(remoteData);
+            setLocalData({ ...remoteData, nextHuAu: remoteData.nextHuAu !== undefined ? remoteData.nextHuAu : DEFAULT_HU_AU });
         }
     }, [remoteData, isEditing]);
 
     const handleChange = (key, value) => setLocalData((prev) => ({ ...prev, [key]: value }));
 
     const handleSave = async () => {
+        const nextHuAuRaw = String(localData?.nextHuAu ?? '').trim();
+        const parsedHuAu = nextHuAuRaw ? parseHuAu(nextHuAuRaw) : null;
+        if (nextHuAuRaw && !parsedHuAu) {
+            alert('Bitte HU/AU im Format MM/JJJJ eingeben (z. B. 04/2027).');
+            return;
+        }
         setSaving(true);
         try {
-            await update(localData);
+            const payload = { ...localData, nextHuAu: parsedHuAu ? parsedHuAu.label : '' };
+            await update(payload);
+            setLocalData(payload);
             setIsEditing(false);
         } finally {
             setSaving(false);
@@ -98,7 +108,7 @@ const TechnicalData = () => {
     };
 
     const handleCancel = () => {
-        setLocalData(remoteData || DEFAULTS);
+        setLocalData(remoteData ? { ...remoteData, nextHuAu: remoteData.nextHuAu !== undefined ? remoteData.nextHuAu : DEFAULT_HU_AU } : DEFAULTS);
         setIsEditing(false);
     };
 
@@ -112,6 +122,7 @@ const TechnicalData = () => {
     const display = (value, unit) => {
         if (value === undefined || value === null || value === '') return '–';
         if (unit === 'km') return formatKm(value);
+        if (unit === 'huau') return formatHuAu(value);
         return value;
     };
 
@@ -146,6 +157,7 @@ const TechnicalData = () => {
                                         className="kv-input"
                                         type="text"
                                         inputMode={unit === 'km' ? 'numeric' : 'text'}
+                                        placeholder={unit === 'huau' ? 'MM/JJJJ (z. B. 04/2027)' : undefined}
                                         value={localData?.[key] ?? ''}
                                         onChange={(e) => handleChange(key, e.target.value)}
                                         aria-label={label}

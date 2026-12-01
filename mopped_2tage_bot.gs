@@ -31,6 +31,8 @@ const CONFIG = {
   LICENSE_PLATE: "M-N 594",
   DEFAULT_KM: 45784,
   DEFAULT_NEXT_SERVICE: 52000,
+  DEFAULT_NEXT_HU_AU: "04/2027",
+  HU_AU_WARN_MONTHS: 2,
   REMINDER_HOUR: 19, // Täglich um 19:00 Uhr abends
 
   FIREBASE_PROJECT_ID: "moppedtagebuch",
@@ -99,6 +101,58 @@ function setupTwoDayMoppedBot() {
 }
 
 /**
+ * Wertet den HU/AU-Termin (MM/JJJJ, z. B. "04/2027") aus.
+ * Gültig bis zum letzten Tag des jeweiligen Monats.
+ */
+function computeHuAuInfo(rawValue) {
+  const str = String(rawValue !== undefined && rawValue !== null ? rawValue : CONFIG.DEFAULT_NEXT_HU_AU).trim();
+  if (!str) return null;
+  let month = 0, year = 0;
+  let m = str.match(/^(\d{1,2})\s*[/.-]\s*(\d{4})$/);
+  if (m) {
+    month = parseInt(m[1], 10);
+    year = parseInt(m[2], 10);
+  } else if ((m = str.match(/^(\d{4})[-/.](\d{1,2})(?:[-/.]\d{1,2})?$/))) {
+    year = parseInt(m[1], 10);
+    month = parseInt(m[2], 10);
+  } else if ((m = str.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/))) {
+    month = parseInt(m[2], 10);
+    year = parseInt(m[3], 10);
+  }
+  if (month < 1 || month > 12 || year < 2000 || year > 2100) return null;
+
+  const now = new Date();
+  const todayYear = parseInt(Utilities.formatDate(now, "Europe/Berlin", "yyyy"), 10);
+  const todayMonth = parseInt(Utilities.formatDate(now, "Europe/Berlin", "MM"), 10);
+  const todayDay = parseInt(Utilities.formatDate(now, "Europe/Berlin", "dd"), 10);
+  const monthsLeft = (year - todayYear) * 12 + (month - todayMonth);
+  const dueDate = new Date(Date.UTC(year, month, 0));
+  const todayUtc = new Date(Date.UTC(todayYear, todayMonth - 1, todayDay));
+  const daysLeft = Math.round((dueDate.getTime() - todayUtc.getTime()) / 86400000);
+
+  const mm = ("0" + month).slice(-2);
+  const label = `${mm}/${year}`;
+  let status = "ok";
+  let color = "#69BE28";
+  let headline = monthsLeft === 1 ? "noch 1 Monat" : `noch ${monthsLeft} Monate`;
+  if (monthsLeft < 0 || daysLeft < 0) {
+    status = "faellig";
+    color = "#ff7a7a";
+    const over = Math.abs(monthsLeft);
+    headline = over <= 1 ? "seit 1 Monat überfällig" : `seit ${over} Monaten überfällig`;
+  } else if (monthsLeft === 0) {
+    status = "bald";
+    color = "#f3c552";
+    headline = "diesen Monat fällig";
+  } else if (monthsLeft <= (CONFIG.HU_AU_WARN_MONTHS || 2)) {
+    status = "bald";
+    color = "#f3c552";
+  }
+
+  return { label, year, month, monthsLeft, daysLeft, status, color, headline };
+}
+
+/**
  * 📩 Sendet die tägliche Erinnerung mit Tankrechnungs- & KM-Antwortfunktion
  */
 function sendTwoDayMoppedReminder() {
@@ -106,14 +160,28 @@ function sendTwoDayMoppedReminder() {
   const currentKm = parseInt(state.currentKm || CONFIG.DEFAULT_KM, 10);
   const nextService = parseInt(state.nextServiceDue || CONFIG.DEFAULT_NEXT_SERVICE, 10);
   const kmToService = Math.max(0, nextService - currentKm);
+  const huAu = computeHuAuInfo(state.nextHuAu !== undefined ? state.nextHuAu : CONFIG.DEFAULT_NEXT_HU_AU);
   const dateStr = Utilities.formatDate(new Date(), "Europe/Berlin", "dd.MM.yyyy");
 
-  const subject = `🏍️ Mopped-Check (${dateStr}): ${CONFIG.BIKE_NAME} steht bei ${currentKm.toLocaleString("de-DE")} km – Update / Tanken?`;
+  const serviceColor = kmToService <= 0 ? "#ff7a7a" : kmToService <= 1000 ? "#f3c552" : "#69BE28";
+  const huAuSubjectHint = huAu && huAu.status === "faellig"
+    ? ` • 🚨 HU/AU ${huAu.label} überfällig!`
+    : huAu && huAu.status === "bald"
+      ? ` • ⚠️ HU/AU ${huAu.label} (${huAu.headline})`
+      : "";
+
+  const subject = `🏍️ Mopped-Check (${dateStr}): ${CONFIG.BIKE_NAME} steht bei ${currentKm.toLocaleString("de-DE")} km${huAuSubjectHint} – Update / Tanken?`;
 
   const quickOpenUrl = `${CONFIG.APP_URL}/?quick=1`;
   const add100Url = `${CONFIG.APP_URL}/?quick=1&addKm=100&autosave=1`;
   const add200Url = `${CONFIG.APP_URL}/?quick=1&addKm=200&autosave=1`;
   const add350Url = `${CONFIG.APP_URL}/?quick=1&addKm=350&autosave=1`;
+
+  const huAuAlertHtml = (huAu && huAu.status !== "ok") ? `
+        <div style="background:${huAu.status === "faellig" ? "rgba(255,122,122,0.14)" : "rgba(243,197,82,0.14)"};border:1px solid ${huAu.color};border-radius:14px;padding:12px 14px;margin-bottom:16px;font-size:13px;color:#ffffff;">
+          <b style="color:${huAu.color};">${huAu.status === "faellig" ? "🚨 Achtung: HU & AU überfällig" : "⚠️ Hinweis: HU & AU bald fällig"}</b><br>
+          Nächster Termin: <b>${huAu.label}</b> (${huAu.headline}). Am besten rechtzeitig einen Prüftermin vereinbaren.
+        </div>` : "";
 
   const htmlBody = `
     <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:520px;margin:0 auto;background:#121212;color:#ffffff;border-radius:20px;overflow:hidden;border:1px solid rgba(105,190,40,0.35);">
@@ -124,23 +192,26 @@ function sendTwoDayMoppedReminder() {
 
         <table style="width:100%;margin-top:20px;text-align:center;border-collapse:collapse;">
           <tr>
-            <td style="padding:8px;">
+            <td style="padding:8px;width:50%;">
               <div style="font-size:22px;font-weight:800;color:#ffffff;">${currentKm.toLocaleString("de-DE")}</div>
               <div style="font-size:11px;color:#a0a0a0;">KM Stand</div>
             </td>
-            <td style="padding:8px;">
-              <div style="font-size:22px;font-weight:800;color:#ffffff;">${nextService.toLocaleString("de-DE")}</div>
-              <div style="font-size:11px;color:#a0a0a0;">Nächster Service</div>
+            <td style="padding:8px;width:50%;">
+              <div style="font-size:22px;font-weight:800;color:${serviceColor};">${kmToService.toLocaleString("de-DE")} km</div>
+              <div style="font-size:11px;color:#a0a0a0;">Service (bei ${nextService.toLocaleString("de-DE")})</div>
             </td>
-            <td style="padding:8px;">
-              <div style="font-size:22px;font-weight:800;color:#69BE28;">${kmToService.toLocaleString("de-DE")}</div>
-              <div style="font-size:11px;color:#a0a0a0;">Rest-KM Service</div>
+          </tr>
+          <tr>
+            <td colspan="2" style="padding:10px 8px 4px 8px;border-top:1px solid rgba(255,255,255,0.08);">
+              <div style="font-size:18px;font-weight:800;color:${huAu ? huAu.color : "#ffffff"};">HU / AU: ${huAu ? huAu.label : "–"}</div>
+              <div style="font-size:11px;color:#a0a0a0;">${huAu ? huAu.headline : "kein Termin hinterlegt"}</div>
             </td>
           </tr>
         </table>
       </div>
 
       <div style="padding:20px;">
+        ${huAuAlertHtml}
         <div style="background:#1e1e1e;border:1px solid rgba(255,255,255,0.1);border-radius:14px;padding:14px 16px;margin-bottom:16px;">
           <div style="font-size:14px;font-weight:700;color:#69BE28;margin-bottom:8px;">💬 Einfach auf diese Mail antworten (1 Zeile genügt):</div>
           <div style="font-size:13px;color:#d0d0d0;line-height:1.6;">
@@ -429,9 +500,11 @@ function getCurrentBikeState() {
   const saved = savedRaw ? JSON.parse(savedRaw) : {
     currentKm: String(CONFIG.DEFAULT_KM),
     nextServiceDue: String(CONFIG.DEFAULT_NEXT_SERVICE),
+    nextHuAu: CONFIG.DEFAULT_NEXT_HU_AU,
     licensePlate: CONFIG.LICENSE_PLATE,
     lastUpdated: Utilities.formatDate(new Date(), "Europe/Berlin", "yyyy-MM-dd")
   };
+  if (saved.nextHuAu === undefined) saved.nextHuAu = CONFIG.DEFAULT_NEXT_HU_AU;
 
   const authData = getFirebaseAuth();
   if (authData) {
@@ -450,6 +523,7 @@ function getCurrentBikeState() {
         const f = doc.fields || {};
         if (f.currentKm && f.currentKm.stringValue) saved.currentKm = f.currentKm.stringValue;
         if (f.nextServiceDue && f.nextServiceDue.stringValue) saved.nextServiceDue = f.nextServiceDue.stringValue;
+        if (f.nextHuAu && f.nextHuAu.stringValue !== undefined) saved.nextHuAu = f.nextHuAu.stringValue;
         if (f.licensePlate && f.licensePlate.stringValue) saved.licensePlate = f.licensePlate.stringValue;
         if (f.lastUpdated && f.lastUpdated.stringValue) saved.lastUpdated = f.lastUpdated.stringValue;
         props.setProperty("BIKE_STATE", JSON.stringify(saved));
@@ -582,10 +656,12 @@ function doGet(e) {
 
   const state = getCurrentBikeState();
   const currentKm = parseInt(state.currentKm || CONFIG.DEFAULT_KM, 10) || 0;
+  const huAu = computeHuAuInfo(state.nextHuAu !== undefined ? state.nextHuAu : CONFIG.DEFAULT_NEXT_HU_AU);
+  const huAuSuffix = huAu ? ` • HU/AU ${huAu.label}` : "";
   return buildWebhookResponse(
     true,
-    `✅ Moppedtagebuch RideLink-Webhook aktiv! ${CONFIG.BIKE_NAME} steht aktuell bei ${currentKm.toLocaleString("de-DE")} km.`,
-    { currentKm: currentKm, bike: CONFIG.BIKE_NAME },
+    `✅ Moppedtagebuch RideLink-Webhook aktiv! ${CONFIG.BIKE_NAME} steht aktuell bei ${currentKm.toLocaleString("de-DE")} km${huAuSuffix}.`,
+    { currentKm: currentKm, nextHuAu: huAu ? huAu.label : null, huAuStatus: huAu ? huAu.status : null, bike: CONFIG.BIKE_NAME },
     format
   );
 }
@@ -865,12 +941,20 @@ function handleRideLinkSync(payload) {
   }
 
   const kmToService = Math.max(0, nextService - newKm);
+  const huAu = computeHuAuInfo(liveState.nextHuAu !== undefined ? liveState.nextHuAu : CONFIG.DEFAULT_NEXT_HU_AU);
+  const huAuSuffix = huAu
+    ? (huAu.status === "faellig"
+      ? ` • 🚨 HU/AU ${huAu.label} überfällig!`
+      : huAu.status === "bald"
+        ? ` • ⚠️ HU/AU ${huAu.label} (${huAu.headline})`
+        : ` • HU/AU ${huAu.label}`)
+    : "";
   const diffStr = diff > 0 ? ` (+${diff.toLocaleString("de-DE")} km)` : "";
   // Hinweis auf die Kurvenchronik zuerst – iOS kürzt lange Mitteilungen hinten ab
   const tourHint = diff >= CONFIG.RIDE_MIN_KM
     ? `🗺️ Neue Tour (+${diff.toLocaleString("de-DE")} km) für die Kurvenchronik? Tour öffnen → drei Punkte → JSON → Kurvenchronik\n`
     : "";
-  const msg = `${tourHint}✅ ${CONFIG.BIKE_NAME}: ${newKm.toLocaleString("de-DE")} km${diffStr} gespeichert! • Service in ${kmToService.toLocaleString("de-DE")} km${batterySuffix}`;
+  const msg = `${tourHint}✅ ${CONFIG.BIKE_NAME}: ${newKm.toLocaleString("de-DE")} km${diffStr} gespeichert! • Service in ${kmToService.toLocaleString("de-DE")} km${huAuSuffix}${batterySuffix}`;
 
   Logger.log("📱 RideLink-Webhook Sync: " + msg);
 
@@ -887,6 +971,8 @@ function handleRideLinkSync(payload) {
       diffKm: diff,
       rawKm: extracted.rawKm,
       kmToService: kmToService,
+      nextHuAu: huAu ? huAu.label : null,
+      huAuStatus: huAu ? huAu.status : null,
       battery: extracted.battery,
       source: extracted.source
     },

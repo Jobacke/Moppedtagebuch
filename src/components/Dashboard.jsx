@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo } from 'react';
 import {
     Wrench, Wallet, Package, Fuel, CheckCircle2, AlertTriangle, ChevronRight,
-    Gauge, Camera, Shield, Landmark, Cog, Receipt
+    Gauge, Camera, Shield, Landmark, Cog, Receipt, ShieldCheck
 } from 'lucide-react';
 import { useDocument, useCollection } from '../hooks/useFirestore';
 import {
-    computeCurrentKm, computeServiceStatus, serviceHeadline, STATUS_CLASS,
+    computeCurrentKm, computeServiceStatus, serviceHeadline,
+    computeHuAuStatus, huAuHeadline, DEFAULT_HU_AU,
     formatKm, formatNumber, formatEuro, formatDate, relativeDay, parseAmount, toDate
 } from '../utils/format';
 import { LoadingBlock, DataError } from './ui';
@@ -29,14 +30,19 @@ const Dashboard = ({ onOpenQuickEntry, onNavigate }) => {
     const techKmNum = parseInt(String(techData?.currentKm || '0').replace(/\D/g, ''), 10) || 0;
     const currentKm = computeCurrentKm(techData, serviceData, financeData);
 
-    // Auto-Heal: höherer KM-Stand aus Service/Finanzen → Technik-Daten nachziehen
+    // Auto-Heal: höherer KM-Stand aus Service/Finanzen → Technik-Daten nachziehen; HU/AU einmalig vorbelegen
     useEffect(() => {
-        if (techData && currentKm > techKmNum) {
-            updateTechData({ ...techData, currentKm: String(currentKm) });
+        if (!techData) return;
+        const patch = {};
+        if (currentKm > techKmNum) patch.currentKm = String(currentKm);
+        if (techData.nextHuAu === undefined) patch.nextHuAu = DEFAULT_HU_AU;
+        if (Object.keys(patch).length) {
+            updateTechData({ ...techData, ...patch });
         }
     }, [currentKm, techKmNum, techData, updateTechData]);
 
     const service = computeServiceStatus(techData, serviceData, currentKm);
+    const huAu = computeHuAuStatus(techData);
 
     // Kosten
     const thisYear = String(new Date().getFullYear());
@@ -161,14 +167,34 @@ const Dashboard = ({ onOpenQuickEntry, onNavigate }) => {
                     </div>
                 </button>
 
-                <button type="button" className="surface surface-tappable" onClick={() => onNavigate('/finance')} style={{ textAlign: 'left' }}>
+                <button type="button" className="surface surface-tappable" onClick={() => onNavigate('/service')} style={{ textAlign: 'left' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span className="stat-label">HU / AU</span>
+                        <ShieldCheck size={16} color="var(--text-secondary)" />
+                    </div>
+                    <div className="stat-value" style={{ marginTop: 8, fontSize: '1.2rem', color: huAu.level === 'danger' ? 'var(--danger)' : huAu.level === 'warn' ? 'var(--warn)' : 'var(--text-primary)' }}>
+                        {huAu.label || 'nicht geplant'}
+                    </div>
+                    {huAu.progress !== null && (
+                        <div className={`progress ${huAu.level === 'danger' ? 'danger' : huAu.level === 'warn' ? 'warn' : ''}`} style={{ marginTop: 10 }}>
+                            <span style={{ width: `${Math.round(huAu.progress * 100)}%` }} />
+                        </div>
+                    )}
+                    <div className="stat-sub" style={{ marginTop: 8 }}>
+                        {huAu.parsed ? huAuHeadline(huAu) : 'Termin festlegen'}
+                    </div>
+                </button>
+
+                <button type="button" className="surface surface-tappable" onClick={() => onNavigate('/finance')} style={{ textAlign: 'left', gridColumn: '1 / -1' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span className="stat-label">Kosten {thisYear}</span>
                         <Wallet size={16} color="var(--text-secondary)" />
                     </div>
-                    <div className="stat-value" style={{ marginTop: 8, fontSize: '1.2rem' }}>{listsLoading ? '…' : formatEuro(costs.year, 0)}</div>
-                    <div className="stat-sub" style={{ marginTop: 8 }}>Gesamt {listsLoading ? '…' : formatEuro(costs.total, 0)}</div>
-                    <div className="stat-sub" style={{ marginTop: 2 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '1rem', flexWrap: 'wrap', marginTop: 8 }}>
+                        <div className="stat-value" style={{ fontSize: '1.35rem' }}>{listsLoading ? '…' : formatEuro(costs.year, 0)}</div>
+                        <div className="stat-sub">Gesamt {listsLoading ? '…' : formatEuro(costs.total, 0)}</div>
+                    </div>
+                    <div className="stat-sub" style={{ marginTop: 6 }}>
                         {listsLoading ? 'Lade …' : lastFuel ? `Tanken ${formatDate(lastFuel.date, { day: '2-digit', month: '2-digit' })} · ${formatEuro(lastFuel.amount)}` : 'Noch kein Tankstopp'}
                     </div>
                 </button>
