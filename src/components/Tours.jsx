@@ -61,7 +61,7 @@ const Tours = ({ onNavigate }) => {
 
     return (
         <div className="fade-in">
-            <PageHeader title="Touren" subtitle="Kurvenchronik – deine gefahrenen Strecken" action={importButton} />
+            <PageHeader title="Touren" subtitle="Kurvenchronik – 3D-Modell & Fahr-Coach je Strecke" action={importButton} />
             <input ref={fileRef} type="file" multiple accept=".json,.gpx,application/json,application/gpx+xml" onChange={onFiles} style={{ display: 'none' }} />
             <DataError errors={[error]} />
 
@@ -222,6 +222,7 @@ function Chronicle({ rides, onOpen }) {
                                     <div className="list-row-sub">
                                         {formatDate(r.date, { weekday: 'short', day: '2-digit', month: '2-digit' })} · {formatDistance(r.distance)} · {formatDuration(r.movingTime)}
                                         {r.hasLean && r.leanLeft + r.leanRight > 0 ? ` · max. ${de(Math.max(r.leanLeft, r.leanRight), 1)}°` : ''}
+                                        {' · 3D & Coach'}
                                     </div>
                                 </div>
                                 <ScoreBadge score={r.curveScore} />

@@ -380,3 +380,550 @@
 .chronicle-chevron.is-open {
   transform: rotate(90deg);
 }
+
+
+/* ==========================================================================
+   3D-Streckenmodell & Mitflug (Track3D)
+   ========================================================================== */
+
+.track3d-card {
+  position: relative;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: #111316;
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-card);
+}
+
+.track3d-stage {
+  position: relative;
+  width: 100%;
+  height: 365px;
+  touch-action: none;
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.track3d-stage:active {
+  cursor: grabbing;
+}
+
+@media (max-width: 440px) {
+  .track3d-stage {
+    height: 315px;
+  }
+}
+
+.track3d-overlay-top {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.track3d-overlay-top button,
+.track3d-cam-pills {
+  pointer-events: auto;
+}
+
+.track3d-cam-pills {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(18, 20, 23, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.track3d-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.track3d-pill.is-active {
+  background: var(--metal-silver);
+  color: var(--accent-contrast);
+}
+
+@media (max-width: 390px) {
+  .track3d-pill span {
+    font-size: 0.69rem;
+  }
+  .track3d-pill {
+    padding: 5px 8px;
+  }
+}
+
+.track3d-icon-btn {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(18, 20, 23, 0.82);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.track3d-stl-label {
+  letter-spacing: 0.02em;
+}
+
+.track3d-terrain-badge {
+  position: absolute;
+  right: 10px;
+  top: 332px;
+  transform: translateY(-100%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  color: rgba(236, 238, 240, 0.76);
+  background: rgba(16, 18, 21, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  pointer-events: none;
+}
+
+@media (max-width: 440px) {
+  .track3d-terrain-badge {
+    top: 282px;
+  }
+}
+
+.track3d-hud {
+  padding: 0.85rem 0.95rem 0.95rem;
+  background: linear-gradient(180deg, rgba(28, 31, 35, 0.96) 0%, rgba(20, 22, 25, 0.98) 100%);
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 0.68rem;
+}
+
+.track3d-telemetry {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+@media (max-width: 420px) {
+  .track3d-telemetry {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem 0.7rem;
+  }
+}
+
+.track3d-telemetry > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.track3d-val {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.track3d-val small {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.track3d-lean-meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.track3d-lean-side {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--text-tertiary);
+}
+
+.track3d-lean-track {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.track3d-lean-center {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.45);
+  z-index: 2;
+}
+
+.track3d-lean-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, var(--warn), var(--danger));
+  border-radius: 999px;
+  transition: width 80ms linear, left 80ms linear;
+}
+
+.track3d-player {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.track3d-play-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--metal-silver);
+  color: var(--accent-contrast);
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.track3d-scrubber {
+  flex: 1;
+  accent-color: #dfe3e8;
+  height: 5px;
+  cursor: pointer;
+}
+
+.track3d-speed-btn {
+  min-width: 44px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--anthracite-700);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.track3d-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.track3d-chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.track3d-mini-chip {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.track3d-mini-chip.is-active {
+  background: rgba(223, 227, 232, 0.18);
+  border-color: rgba(223, 227, 232, 0.45);
+  color: var(--text-primary);
+}
+
+/* ==========================================================================
+   Persönlicher Fahr-Coach (RideCoach)
+   ========================================================================== */
+
+.coach-wrap {
+  margin-top: 0.85rem;
+}
+
+.coach-hero-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.coach-hero-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.coach-grade-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ok);
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.coach-headline {
+  font-size: 1.05rem;
+  font-weight: 750;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.coach-summary {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  line-height: 1.48;
+}
+
+.coach-meta-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.coach-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--metal-200);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-color);
+}
+
+.coach-focus-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.coach-focus-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  padding: 0.95rem 1rem;
+}
+
+.coach-focus-title {
+  font-weight: 750;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.coach-focus-body {
+  margin: 0.28rem 0 0;
+  font-size: 0.87rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.coach-skills-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.coach-skill-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+}
+
+.coach-skill-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.coach-skill-label {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.coach-skill-score {
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.coach-skill-score small {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+.coach-skill-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.coach-skill-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.coach-moments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.coach-moment-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  border-left: 3px solid var(--warn);
+}
+
+.coach-moment-card.is-warn {
+  border-left-color: var(--danger);
+}
+
+.coach-moment-card.is-ok {
+  border-left-color: var(--ok);
+}
+
+.coach-moment-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.coach-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(243, 197, 82, 0.14);
+  color: var(--warn);
+}
+
+.coach-badge.is-warn {
+  background: rgba(255, 122, 122, 0.15);
+  color: var(--danger);
+}
+
+.coach-badge.is-ok {
+  background: rgba(111, 211, 155, 0.15);
+  color: var(--ok);
+}
+
+.coach-metrics {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--metal-200);
+}
+
+.coach-moment-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 750;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.coach-moment-obs {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.coach-moment-tip {
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--border-color);
+  font-size: 0.85rem;
+  color: var(--metal-100);
+  line-height: 1.45;
+}
+
+.coach-moment-tip strong {
+  color: var(--warn);
+}
+
+.coach-moment-card.is-ok .coach-moment-tip strong {
+  color: var(--ok);
+}
+
+.coach-moment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.15rem;
+}
+
+.coach-action-btn {
+  flex: 1 1 140px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.coach-action-btn.is-primary {
+  background: var(--metal-silver);
+  color: var(--accent-contrast);
+  border-color: transparent;
+}
