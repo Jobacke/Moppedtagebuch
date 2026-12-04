@@ -400,7 +400,7 @@ function makeLabelSprite(line1, line2, accentHex) {
     tex.anisotropy = 4;
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false });
     const sprite = new THREE.Sprite(mat);
-    sprite.scale.set(0.24, 0.093, 1);
+    sprite.scale.set(0.17, 0.066, 1);
     sprite.center.set(0.5, 0);
     sprite.renderOrder = 20;
     return sprite;
@@ -417,21 +417,31 @@ function buildCornerGlyphs(proj, corners, coachMoments, getPointY) {
     const pts = proj.projected;
     if (!corners?.length || pts.length < 3) return { group, labels };
 
-    const labelIdx = new Set();
+    // Schilder: zuerst Coach-Stellen, dann die tiefsten Kurven – max. 5 und nie dicht nebeneinander
+    const candidates = [];
     for (const m of coachMoments || []) {
         const ci = corners.findIndex((c) => c.startIdx <= m.idx && c.endIdx >= m.idx);
-        if (ci >= 0) labelIdx.add(ci);
+        if (ci >= 0) candidates.push(ci);
     }
     [...corners.keys()]
         .sort((a, b) => corners[b].peakLean - corners[a].peakLean)
-        .slice(0, 6)
-        .forEach((ci) => labelIdx.add(ci));
+        .forEach((ci) => candidates.push(ci));
+    const labelIdx = new Set();
+    const placed = [];
+    for (const ci of candidates) {
+        if (labelIdx.size >= 5) break;
+        const p = pts[corners[ci].apexIdx];
+        if (!p || labelIdx.has(ci)) continue;
+        if (placed.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.0)) continue;
+        labelIdx.add(ci);
+        placed.push(p);
+    }
 
     const plumbMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 });
 
     corners.forEach((c, ci) => {
         const pt = pts[c.apexIdx];
-        if (!pt || c.peakLean < 8) return;
+        if (!pt || c.peakLean < 15) return;
         const prev = pts[Math.max(0, c.apexIdx - 2)];
         const next = pts[Math.min(pts.length - 1, c.apexIdx + 2)];
         let tx = next.x - prev.x;
@@ -443,7 +453,7 @@ function buildCornerGlyphs(proj, corners, coachMoments, getPointY) {
         const rz = tx;
         const sign = c.side === 'R' ? 1 : -1;
         const theta = (Math.min(55, c.peakLean) * Math.PI) / 180;
-        const radius = 0.2 + Math.min(1, c.peakLean / 40) * 0.16;
+        const radius = 0.08 + Math.min(1, c.peakLean / 40) * 0.06;
         const baseY = getPointY(pt) + 0.004;
 
         const segs = 14;
@@ -461,7 +471,7 @@ function buildCornerGlyphs(proj, corners, coachMoments, getPointY) {
         const qHex = qualityHex(c.quality);
         const fan = new THREE.Mesh(
             fanGeo,
-            new THREE.MeshBasicMaterial({ color: qHex, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false })
+            new THREE.MeshBasicMaterial({ color: qHex, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
         );
         group.add(fan);
 
@@ -484,7 +494,7 @@ function buildCornerGlyphs(proj, corners, coachMoments, getPointY) {
                 `${c.turnInV} › ${c.apexV} › ${c.exitV} km/h`,
                 qHex
             );
-            label.position.set(pt.x, baseY + radius + 0.06, pt.z);
+            label.position.set(pt.x, baseY + radius + 0.05, pt.z);
             labels.add(label);
         }
     });
@@ -537,7 +547,18 @@ function buildTrackMeshes(proj, terrain, exaggeration, colorMode, calibratedLean
     const curtainCol = [];
     const curtainIdx = [];
     // Schräglagen-Segel: steht auf Geraden senkrecht (Höhe 0) und kippt in Kurven um den echten Lagewinkel
-    const SAIL_H = 0.26;
+    const SAIL_H = 0.09;
+    // Schräglage fürs Segel über ±2 Stützpunkte glätten, damit es eine ruhige Fläche statt Zacken bildet
+    const leanAt = (c) => (calibratedLean ? calibratedLean[c.p.idx] : (c.p.lean || 0)) || 0;
+    const sailLean = coords.map((_, i) => {
+        let sum = 0;
+        let cnt = 0;
+        for (let k = Math.max(0, i - 2); k <= Math.min(coords.length - 1, i + 2); k++) {
+            sum += leanAt(coords[k]);
+            cnt++;
+        }
+        return sum / cnt;
+    });
     const sailPos = [];
     const sailCol = [];
     const sailIdx = [];
@@ -577,9 +598,9 @@ function buildTrackMeshes(proj, terrain, exaggeration, colorMode, calibratedLean
         curtainPos.push(cur.x, cur.y - 0.008, cur.z, cur.x, plinthH * 0.96, cur.z);
         curtainCol.push(col[0], col[1], col[2], col[0] * 0.35, col[1] * 0.35, col[2] * 0.35);
 
-        const leanAbs = Math.abs(leanDeg || 0);
-        const sailH = SAIL_H * Math.max(0, Math.min(1, (leanAbs - 3) / 9));
-        const th = ((leanDeg || 0) * Math.PI) / 180; // + = rechts → Segel kippt nach rechts
+        const sLean = sailLean[i];
+        const sailH = SAIL_H * Math.max(0, Math.min(1, (Math.abs(sLean) - 6) / 10));
+        const th = (sLean * Math.PI) / 180; // + = rechts → Segel kippt nach rechts
         const top = [cur.x + rx * Math.sin(th) * sailH, cur.y + Math.cos(th) * sailH, cur.z + rz * Math.sin(th) * sailH];
         sailPos.push(cur.x, cur.y, cur.z, top[0], top[1], top[2]);
         sailCol.push(col[0] * 0.55, col[1] * 0.55, col[2] * 0.55, col[0], col[1], col[2]);
@@ -632,7 +653,7 @@ function buildTrackMeshes(proj, terrain, exaggeration, colorMode, calibratedLean
     const sailMat = new THREE.MeshBasicMaterial({
         vertexColors: true,
         transparent: true,
-        opacity: 0.5,
+        opacity: 0.32,
         side: THREE.DoubleSide,
         depthWrite: false
     });
@@ -962,7 +983,7 @@ export default function Track3D({
             }
 
             // Kurven-Schilder nur in der Nahansicht, damit die Gesamtansicht übersichtlich bleibt
-            if (ctx.labels) ctx.labels.visible = st.camMode === 'chase' || st.radius < 8.5;
+            if (ctx.labels) ctx.labels.visible = st.camMode === 'chase' || st.radius < 7;
 
             renderer.render(scene, camera);
         };
