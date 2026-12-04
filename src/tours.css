@@ -927,3 +927,118 @@
   color: var(--accent-contrast);
   border-color: transparent;
 }
+
+/* --- Fahrstil-Darstellung im 3D-Modell (Phase, Kurve, Legende) --- */
+
+.track3d-style-row {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+@media (max-width: 420px) {
+  .track3d-style-row {
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+}
+
+.track3d-phase-chip {
+  --phase: #59606a;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  padding: 7px 11px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--phase) 14%, rgba(255, 255, 255, 0.03));
+  border: 1px solid color-mix(in srgb, var(--phase) 55%, transparent);
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.track3d-phase-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--phase);
+  box-shadow: 0 0 10px var(--phase);
+}
+
+.track3d-phase-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.track3d-phase-text strong {
+  font-size: 0.84rem;
+  color: var(--text-primary);
+}
+
+.track3d-phase-text small {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track3d-corner-info {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-color);
+  white-space: nowrap;
+}
+
+.track3d-corner-info .num {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.track3d-corner-info em {
+  font-style: normal;
+  margin-left: 4px;
+}
+
+.track3d-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.track3d-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.track3d-legend-item i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.track3d-legend-item b {
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.track3d-legend-note {
+  flex-basis: 100%;
+  font-size: 0.68rem;
+  color: var(--text-tertiary);
+}

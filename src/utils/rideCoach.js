@@ -176,6 +176,25 @@ function extractCorners(points, kin) {
     return corners;
 }
 
+/**
+ * Findet Nachkorrekturen in einer Kurve: Der Betrag der Schräglage sinkt deutlich (≥ 2,8 °/s)
+ * und wird danach wieder deutlich aufgebaut, während das Bike noch tief liegt (≥ 14°).
+ * Das normale Muster „aufbauen → halten → am Ausgang aufrichten“ zählt NICHT als Korrektur.
+ * @returns {number[]} Indizes, an denen die Schräglage erneut aufgebaut wird
+ */
+function findLeanCorrections(points, calibrated, start, end) {
+    const hits = [];
+    let prevDelta = 0;
+    for (let k = start + 1; k <= end; k++) {
+        const dt = Math.max(1, points[k].t - points[k - 1].t);
+        const dm = (Math.abs(calibrated[k] || 0) - Math.abs(calibrated[k - 1] || 0)) / dt;
+        if (Math.abs(dm) < 2.8) continue;
+        if (prevDelta < 0 && dm > 0 && Math.abs(calibrated[k] || 0) >= 14) hits.push(k);
+        prevDelta = dm;
+    }
+    return hits;
+}
+
 function analyzeSingleCorner(points, vSmooth, calibrated, headings, grades, start, end, side) {
     const n = points.length;
     let peakIdx = start;
@@ -232,20 +251,13 @@ function analyzeSingleCorner(points, vSmooth, calibrated, headings, grades, star
     const brakeInCorner = Math.max(0, turnInV - minV);
     const exitAccel = exitMaxV - apexV;
 
-    // Linien-Korrekturen ("Nachdrücken"): deutlicher Richtungswechsel der Schräglagenänderung mitten in der Kurve
-    let reversals = 0;
+    // Linien-Korrekturen ("Nachdrücken"): Schräglage wird mitten im Bogen zurückgenommen und erneut aufgebaut
+    const reversals = findLeanCorrections(points, calibrated, start, end).length;
     let maxLeanRate = 0;
-    let prevDelta = 0;
-    for (let k = start; k <= end; k++) {
-        const dt = k > 0 ? Math.max(1, points[k].t - points[k - 1].t) : 1;
-        const dl = k > 0 ? (calibrated[k] - calibrated[k - 1]) / dt : 0;
-        if (Math.abs(dl) > maxLeanRate) maxLeanRate = Math.abs(dl);
-        if (k > start && Math.abs(dl) >= 2.8) {
-            if (prevDelta !== 0 && dl * prevDelta < 0 && Math.abs(calibrated[k]) >= 14) {
-                reversals++;
-            }
-            prevDelta = dl;
-        }
+    for (let k = start + 1; k <= end; k++) {
+        const dt = Math.max(1, points[k].t - points[k - 1].t);
+        const dl = Math.abs((calibrated[k] - calibrated[k - 1]) / dt);
+        if (dl > maxLeanRate) maxLeanRate = dl;
     }
 
     const grade = grades[apexIdx] || 0;
@@ -285,6 +297,108 @@ function analyzeSingleCorner(points, vSmooth, calibrated, headings, grades, star
         maxLeanRate: Math.round(maxLeanRate * 10) / 10,
         quality
     };
+}
+
+/*
+ * Fahrstil-Phasen je Streckenpunkt – Grundlage für die Einfärbung des 3D-Modells.
+ * Jeder Punkt bekommt genau eine Phase, damit man im Modell auf einen Blick sieht,
+ * WO gebremst, eingelenkt, gerollt, gezogen oder nachkorrigiert wurde.
+ */
+export const STYLE_PHASES = [
+    { key: 'straight', label: 'Gerade / Verbindung', short: 'Gerade', color: [89, 96, 106], hint: 'Kein Kurvenabschnitt' },
+    { key: 'brake', label: 'Anbremsen vor der Kurve', short: 'Anbremsen', color: [111, 168, 255], hint: 'Tempo vor dem Einlenken abgebaut – so soll es sein' },
+    { key: 'brakeLean', label: 'Bremsen in Schräglage', short: 'Bremsen in Lage', color: [255, 84, 84], hint: 'Noch deutlich verzögert, während das Bike schon liegt' },
+    { key: 'corner', label: 'Einlenken bis Scheitel', short: 'Einlenken', color: [243, 197, 82], hint: 'Bike liegt, Tempo konstant – Linie wird gezogen' },
+    { key: 'coast', label: 'Rollen ohne Zug', short: 'Rollen', color: [255, 150, 64], hint: 'Nach dem Scheitel ohne Stützgas ausgerollt' },
+    { key: 'drive', label: 'Stützgas & Herausbeschleunigen', short: 'Stützgas', color: [111, 211, 155], hint: 'Ab Scheitel sauber auf Zug – stabil und flüssig' },
+    { key: 'correct', label: 'Nachkorrektur der Linie', short: 'Korrektur', color: [196, 140, 255], hint: 'Schräglage mitten im Bogen zurückgenommen und wieder aufgebaut' }
+];
+
+const PH = Object.fromEntries(STYLE_PHASES.map((p, i) => [p.key, i]));
+
+/**
+ * Ordnet jedem Streckenpunkt eine Fahrstil-Phase (Index in STYLE_PHASES) und die zugehörige Kurve zu.
+ * @returns {{ phases: Uint8Array, cornerAt: Int32Array, shares: Object }}
+ */
+export function buildRideStyle(points, calibrated, corners) {
+    const n = points.length;
+    const phases = new Uint8Array(n); // 0 = Gerade
+    const cornerAt = new Int32Array(n).fill(-1);
+    if (!n) return { phases, cornerAt, shares: {} };
+
+    const vSmooth = rollingMedian(points.map((p) => p.kmh || 0), 3);
+
+    // Längsbeschleunigung (m/s²), über ±1 Punkt gemittelt
+    const accRaw = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+        const a = Math.max(0, i - 1);
+        const b = Math.min(n - 1, i + 1);
+        const dt = points[b].t - points[a].t;
+        accRaw[i] = dt > 0 && dt <= 8 ? ((vSmooth[b] - vSmooth[a]) / 3.6) / dt : 0;
+    }
+    const acc = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+        const a = Math.max(0, i - 1);
+        const b = Math.min(n - 1, i + 1);
+        acc[i] = (accRaw[a] + accRaw[i] + accRaw[b]) / 3;
+    }
+
+    (corners || []).forEach((c, ci) => {
+        const { startIdx: s, apexIdx: ap, endIdx: e } = c;
+
+        // 1. Anfahrt: bis 8 s vor dem Einlenken – nur echte Verzögerung zählt als Anbremsen
+        for (let k = s - 1; k >= 0 && points[s].t - points[k].t <= 8; k--) {
+            if (cornerAt[k] >= 0 && cornerAt[k] !== ci) break; // nicht in die vorige Kurve hineinmalen
+            cornerAt[k] = ci;
+            if (acc[k] <= -0.55) phases[k] = PH.brake;
+        }
+
+        // 2. In der Kurve: Einlenken → Scheitel → Ausgang
+        for (let k = s; k <= e; k++) {
+            cornerAt[k] = ci;
+            const lean = Math.abs(calibrated[k] || 0);
+            const leanLimit = c.isHairpin ? 18 : 12;
+            if (acc[k] <= -0.7 && lean >= leanLimit && k <= ap + 1) {
+                phases[k] = PH.brakeLean;
+            } else if (k < ap) {
+                phases[k] = PH.corner;
+            } else if (acc[k] >= 0.25) {
+                phases[k] = PH.drive;
+            } else if (acc[k] <= -0.1 && !c.isHairpin && c.apexV >= 25) {
+                phases[k] = PH.coast;
+            } else {
+                phases[k] = PH.corner;
+            }
+        }
+
+        // 3. Ausgang: bis 5 s nach Kurvenende weiter auf Zug?
+        for (let k = e + 1; k < n && points[k].t - points[e].t <= 5; k++) {
+            if (acc[k] < 0.25) break;
+            cornerAt[k] = ci;
+            phases[k] = PH.drive;
+        }
+
+        // 4. Nachkorrekturen: Schräglage zurückgenommen und erneut aufgebaut
+        for (const k of findLeanCorrections(points, calibrated, s, e)) {
+            for (let j = Math.max(s, k - 2); j <= Math.min(e, k + 1); j++) phases[j] = PH.correct;
+        }
+    });
+
+    // Anteile der Kurven-Zeit je Phase (für die Legende im 3D-Modell)
+    const counts = new Array(STYLE_PHASES.length).fill(0);
+    let cornerTotal = 0;
+    for (let i = 0; i < n; i++) {
+        if (cornerAt[i] < 0 || phases[i] === 0) continue;
+        counts[phases[i]]++;
+        cornerTotal++;
+    }
+    const shares = {};
+    STYLE_PHASES.forEach((p, i) => {
+        if (i === 0) return;
+        shares[p.key] = cornerTotal ? Math.round((counts[i] / cornerTotal) * 100) : 0;
+    });
+
+    return { phases, cornerAt, shares };
 }
 
 /** Hauptfunktion: erstellt das vollständige Coach-Gutachten für eine gespeicherte Tour. */
@@ -329,9 +443,15 @@ export function analyzeRideCoach(points, ride = {}) {
     }
     longestStintMin = Math.max(longestStintMin, Math.round((points[points.length - 1].t - stintStart) / 60));
 
+    const style = buildRideStyle(points, kin.calibrated, corners);
+
     // Sonderfall: reine Verbindungs-/Stadtfahrt mit fast keinen Kurven
     if (corners.length < 4) {
-        return buildLowCurveReport(points, kin, corners, { totalKm, durationMin, movingMin, breaks, longestStintMin });
+        return {
+            ...buildLowCurveReport(points, kin, corners, { totalKm, durationMin, movingMin, breaks, longestStintMin }),
+            corners,
+            style
+        };
     }
 
     const lefts = corners.filter((c) => c.side === 'L');
@@ -478,7 +598,9 @@ export function analyzeRideCoach(points, ride = {}) {
         },
         skills,
         moments,
-        nextRideFocus
+        nextRideFocus,
+        corners,
+        style
     };
 }
 

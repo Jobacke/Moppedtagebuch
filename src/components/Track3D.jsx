@@ -8,8 +8,10 @@ import {
     sampleTerrainAtScene,
     generateDioramaStl
 } from '../utils/terrain3d';
+import { STYLE_PHASES } from '../utils/rideCoach';
 
 const COLOR_MODES = [
+    { key: 'style', label: 'Fahrstil' },
     { key: 'lean', label: 'Schräglage' },
     { key: 'speed', label: 'Tempo' },
     { key: 'dynamics', label: 'Bremsen / Zug' },
@@ -30,6 +32,43 @@ const EXAG_OPTIONS = [
 
 const SPEED_OPTIONS = [1, 5, 15, 30];
 
+const rgbCss = (c) => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+const rgbUnit = (c) => [c[0] / 255, c[1] / 255, c[2] / 255];
+const PHASE_RGB = STYLE_PHASES.map((p) => rgbUnit(p.color));
+
+// Legenden für die übrigen Farbmodi (Fahrstil-Legende wird mit Anteilen dynamisch gebaut)
+const MODE_LEGENDS = {
+    lean: [
+        { color: [201, 206, 212], label: '< 10°' },
+        { color: [243, 197, 82], label: '10–20°' },
+        { color: [255, 146, 64], label: '20–28°' },
+        { color: [255, 84, 84], label: '> 28°' }
+    ],
+    speed: [
+        { color: [108, 128, 156], label: '< 40 km/h' },
+        { color: [201, 206, 212], label: '40–75' },
+        { color: [243, 197, 82], label: '75–115' },
+        { color: [255, 92, 84], label: '> 115' }
+    ],
+    dynamics: [
+        { color: [255, 88, 88], label: 'Bremsen' },
+        { color: [200, 206, 214], label: 'Rollen / konstant' },
+        { color: [111, 211, 155], label: 'Beschleunigen' }
+    ],
+    coach: [
+        { color: [111, 211, 155], label: 'Vorbild-Kurve' },
+        { color: [255, 112, 107], label: 'Lernstelle' },
+        { color: [245, 199, 82], label: 'Hinweis' }
+    ]
+};
+
+/** Kurvennote → Farbe der Schräglagen-Fächer (grün = sauber, gold = ok, rot = unruhig). */
+function qualityHex(q) {
+    if (q >= 85) return 0x6fd39b;
+    if (q >= 70) return 0xf3c552;
+    return 0xff6b6b;
+}
+
 function lerpRgb(c0, c1, f) {
     const t = Math.max(0, Math.min(1, f));
     return [
@@ -39,7 +78,10 @@ function lerpRgb(c0, c1, f) {
     ];
 }
 
-function colorForPoint(p, mode, calibratedLean, coachLookup) {
+function colorForPoint(p, mode, calibratedLean, coachLookup, phases) {
+    if (mode === 'style' && phases) {
+        return PHASE_RGB[phases[p.idx]] || PHASE_RGB[0];
+    }
     if (mode === 'speed') {
         const v = p.kmh || 0;
         if (v < 40) return lerpRgb([108, 128, 156], [201, 206, 212], v / 40);
@@ -67,76 +109,130 @@ function colorForPoint(p, mode, calibratedLean, coachLookup) {
     return lerpRgb([255, 146, 64], [255, 84, 84], (a - 28) / 7);
 }
 
-/** Baut ein stilisiertes 3D-Motorrad (Räder, Rahmen, Verkleidung, Lenker, Fahrer-Silhouette). */
+/**
+ * Baut ein Sport-Tourer-Modell in Anthrazit Metallic mit Fahrer.
+ * Lokales Koordinatensystem: vorne = +Z, oben = +Y, rechts = -X. Drehpunkt = Reifenaufstandslinie,
+ * damit sich das Bike wie in echt um die Aufstandspunkte in die Kurve legt.
+ */
 function createBikeMesh() {
     const root = new THREE.Group();
     const tiltGroup = new THREE.Group(); // Neigt sich mit der Schräglage um die Längsachse (Z)
     root.add(tiltGroup);
 
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e2125, roughness: 0.4, metalness: 0.6 });
-    const paintMat = new THREE.MeshStandardMaterial({ color: 0xd8dde3, roughness: 0.25, metalness: 0.82 });
-    const accentMat = new THREE.MeshStandardMaterial({
+    const paintMat = new THREE.MeshPhysicalMaterial({
+        color: 0x2a2e33,
+        roughness: 0.28,
+        metalness: 0.85,
+        clearcoat: 1,
+        clearcoatRoughness: 0.12
+    });
+    const blackMat = new THREE.MeshStandardMaterial({ color: 0x121417, roughness: 0.55, metalness: 0.35 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 0.9, metalness: 0.05 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xcfd5dc, roughness: 0.18, metalness: 1 });
+    const glassMat = new THREE.MeshStandardMaterial({
+        color: 0x9fb4c8,
+        roughness: 0.05,
+        metalness: 0.2,
+        transparent: true,
+        opacity: 0.45,
+        side: THREE.DoubleSide
+    });
+    const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf4f7ff, emissiveIntensity: 1.2 });
+    const brakeMat = new THREE.MeshStandardMaterial({ color: 0x5a1010, emissive: 0xff2a2a, emissiveIntensity: 0.25 });
+    const suitMat = new THREE.MeshStandardMaterial({ color: 0x23272c, roughness: 0.7, metalness: 0.15 });
+    const helmetMat = new THREE.MeshStandardMaterial({
         color: 0xf3c552,
         emissive: 0xf3c552,
-        emissiveIntensity: 0.45,
-        roughness: 0.3
+        emissiveIntensity: 0.35,
+        roughness: 0.25,
+        metalness: 0.3
     });
-    const riderMat = new THREE.MeshStandardMaterial({ color: 0x2c3036, roughness: 0.65, metalness: 0.2 });
 
-    // Räder (vorne +Z, hinten -Z)
-    const wheelGeo = new THREE.TorusGeometry(0.055, 0.02, 10, 20);
-    wheelGeo.rotateY(Math.PI / 2);
-    const frontWheel = new THREE.Mesh(wheelGeo, darkMat);
-    frontWheel.position.set(0, 0.06, 0.12);
-    const rearWheel = new THREE.Mesh(wheelGeo, darkMat);
-    rearWheel.position.set(0, 0.06, -0.12);
-    tiltGroup.add(frontWheel, rearWheel);
+    const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, parent = tiltGroup) => {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(x, y, z);
+        m.rotation.set(rx, ry, rz);
+        parent.add(m);
+        return m;
+    };
 
-    // Hauptrahmen + Tank + Sport-Tourer-Verkleidung
-    const bodyGeo = new THREE.BoxGeometry(0.058, 0.075, 0.23);
-    const body = new THREE.Mesh(bodyGeo, paintMat);
-    body.position.set(0, 0.125, 0.0);
-    tiltGroup.add(body);
+    // Räder: Reifen (Torus) + Felge (Scheibe), Achse entlang X
+    const tireGeo = new THREE.TorusGeometry(0.047, 0.017, 10, 24);
+    tireGeo.rotateY(Math.PI / 2);
+    const rimGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.014, 18);
+    rimGeo.rotateZ(Math.PI / 2);
+    for (const z of [0.125, -0.125]) {
+        add(tireGeo, tireMat, 0, 0.064, z);
+        add(rimGeo, chromeMat, 0, 0.064, z);
+    }
 
-    const fairingGeo = new THREE.ConeGeometry(0.048, 0.11, 8);
-    fairingGeo.rotateX(Math.PI / 2);
-    const fairing = new THREE.Mesh(fairingGeo, paintMat);
-    fairing.position.set(0, 0.145, 0.135);
-    tiltGroup.add(fairing);
+    // Gabel (zwei Holme mit Lenkkopfwinkel) und Schwinge
+    const forkGeo = new THREE.CylinderGeometry(0.0075, 0.0075, 0.15, 8);
+    for (const x of [0.021, -0.021]) add(forkGeo, chromeMat, x, 0.13, 0.105, -0.32);
+    const swingGeo = new THREE.BoxGeometry(0.012, 0.016, 0.13);
+    add(swingGeo, blackMat, 0.024, 0.085, -0.065, -0.25);
 
-    // Lenker
-    const barGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.16, 8);
+    // Motorblock, Tank, Sitzbank, Heck, Verkleidung mit „Schnabel“ und Scheibe
+    add(new THREE.BoxGeometry(0.062, 0.07, 0.09), blackMat, 0, 0.105, 0.01);
+    const tankGeo = new THREE.CapsuleGeometry(0.034, 0.075, 6, 12);
+    tankGeo.rotateX(Math.PI / 2);
+    const tank = add(tankGeo, paintMat, 0, 0.172, 0.03);
+    tank.scale.set(1.25, 1, 1);
+    add(new THREE.BoxGeometry(0.052, 0.02, 0.1), blackMat, 0, 0.19, -0.06, 0.06);
+    add(new THREE.BoxGeometry(0.05, 0.03, 0.08), paintMat, 0, 0.198, -0.135, 0.2);
+    add(new THREE.BoxGeometry(0.072, 0.075, 0.06), paintMat, 0, 0.2, 0.108, -0.25);
+    const beakGeo = new THREE.ConeGeometry(0.03, 0.06, 4);
+    beakGeo.rotateX(Math.PI / 2);
+    add(beakGeo, paintMat, 0, 0.165, 0.15, 0.25, 0, Math.PI / 4);
+    add(new THREE.PlaneGeometry(0.06, 0.07), glassMat, 0, 0.262, 0.112, -0.55);
+    add(new THREE.BoxGeometry(0.05, 0.016, 0.012), headMat, 0, 0.195, 0.142);
+    add(new THREE.BoxGeometry(0.034, 0.014, 0.01), brakeMat, 0, 0.205, -0.178);
+
+    // Auspuff rechts (lokal -X)
+    const exGeo = new THREE.CylinderGeometry(0.013, 0.011, 0.085, 10);
+    exGeo.rotateX(Math.PI / 2);
+    add(exGeo, chromeMat, -0.036, 0.11, -0.11, 0.12);
+
+    // Lenker + Spiegel
+    const barGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.15, 8);
     barGeo.rotateZ(Math.PI / 2);
-    const bar = new THREE.Mesh(barGeo, paintMat);
-    bar.position.set(0, 0.185, 0.065);
-    tiltGroup.add(bar);
+    add(barGeo, blackMat, 0, 0.232, 0.075);
+    const mirrorGeo = new THREE.BoxGeometry(0.022, 0.012, 0.004);
+    add(mirrorGeo, blackMat, 0.055, 0.262, 0.085);
+    add(mirrorGeo, blackMat, -0.055, 0.262, 0.085);
 
-    // Fahrer-Oberkörper + Helm (leicht mit in die Kurve geneigt)
-    const torsoGeo = new THREE.CapsuleGeometry(0.036, 0.08, 6, 10);
-    const torso = new THREE.Mesh(torsoGeo, riderMat);
-    torso.position.set(0, 0.22, -0.02);
-    torso.rotation.x = 0.35;
-    tiltGroup.add(torso);
+    // Fahrer – eigene Gruppe, damit er sich zusätzlich in die Kurve hängen kann (Drehpunkt = Sitz)
+    const riderGroup = new THREE.Group();
+    riderGroup.position.set(0, 0.2, -0.045);
+    tiltGroup.add(riderGroup);
+    const thighGeo = new THREE.CapsuleGeometry(0.014, 0.06, 4, 8);
+    thighGeo.rotateX(Math.PI / 2);
+    add(thighGeo, suitMat, 0.032, 0.005, 0.04, 0.35, 0, 0, riderGroup);
+    add(thighGeo, suitMat, -0.032, 0.005, 0.04, 0.35, 0, 0, riderGroup);
+    const torsoGeo = new THREE.CapsuleGeometry(0.03, 0.07, 6, 10);
+    add(torsoGeo, suitMat, 0, 0.065, 0.015, 0.42, 0, 0, riderGroup);
+    const armGeo = new THREE.CapsuleGeometry(0.009, 0.08, 4, 8);
+    add(armGeo, suitMat, 0.042, 0.066, 0.08, -0.86, 0, 0, riderGroup);
+    add(armGeo, suitMat, -0.042, 0.066, 0.08, -0.86, 0, 0, riderGroup);
+    add(new THREE.SphereGeometry(0.031, 16, 14), helmetMat, 0, 0.138, 0.058, 0, 0, 0, riderGroup);
+    add(new THREE.BoxGeometry(0.04, 0.014, 0.012), blackMat, 0, 0.138, 0.087, 0, 0, 0, riderGroup); // Visier
 
-    const helmetGeo = new THREE.SphereGeometry(0.036, 12, 12);
-    const helmet = new THREE.Mesh(helmetGeo, accentMat);
-    helmet.position.set(0, 0.295, 0.015);
-    tiltGroup.add(helmet);
-
-    // Leuchtender Positionsring am Boden zur schnellen Sichtbarkeit im gesamten Gebirgsmodell
-    const haloGeo = new THREE.RingGeometry(0.09, 0.135, 24);
+    // Phasen-Ring am Boden: Farbe zeigt die aktuelle Fahrstil-Phase (bleibt waagerecht)
+    const haloGeo = new THREE.RingGeometry(0.1, 0.15, 32);
     haloGeo.rotateX(-Math.PI / 2);
     const haloMat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
-        opacity: 0.8,
-        side: THREE.DoubleSide
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false
     });
     const halo = new THREE.Mesh(haloGeo, haloMat);
     halo.position.y = 0.012;
     root.add(halo);
 
-    root.userData.tiltGroup = tiltGroup;
+    root.scale.setScalar(1.25);
+    root.userData = { tiltGroup, riderGroup, brakeMat, haloMat };
     return root;
 }
 
@@ -268,8 +364,135 @@ function buildDioramaGroup(proj, terrain, exaggeration) {
     return { group, plinthH, vertScale };
 }
 
-/** Baut das 3D-Straßenband (mit Querneigung in den Kurven), Höhenschleier & Marker. */
-function buildTrackMeshes(proj, terrain, exaggeration, colorMode, calibratedLean, coachMoments) {
+/** Erzeugt ein gut lesbares Text-Schild (Canvas-Sprite) mit konstanter Bildschirmgröße. */
+function makeLabelSprite(line1, line2, accentHex) {
+    const W = 320;
+    const H = 124;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const g = canvas.getContext('2d');
+    const accent = `#${accentHex.toString(16).padStart(6, '0')}`;
+    const r = 26;
+    g.beginPath();
+    g.moveTo(r, 4);
+    g.arcTo(W - 4, 4, W - 4, H - 4, r);
+    g.arcTo(W - 4, H - 4, 4, H - 4, r);
+    g.arcTo(4, H - 4, 4, 4, r);
+    g.arcTo(4, 4, W - 4, 4, r);
+    g.closePath();
+    g.fillStyle = 'rgba(16, 18, 21, 0.88)';
+    g.fill();
+    g.lineWidth = 5;
+    g.strokeStyle = accent;
+    g.stroke();
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#f3f4f6';
+    g.font = '800 48px -apple-system, "SF Pro Display", "Segoe UI", Roboto, sans-serif';
+    g.fillText(line1, W / 2, 46);
+    g.fillStyle = '#b9bfc6';
+    g.font = '600 31px -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif';
+    g.fillText(line2, W / 2, 92);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(0.24, 0.093, 1);
+    sprite.center.set(0.5, 0);
+    sprite.renderOrder = 20;
+    return sprite;
+}
+
+/**
+ * Schräglagen-Fächer am Scheitel jeder Kurve: Lot (weiße Linie) gegen maximale Schräglage (farbige Kante).
+ * Die Farbe zeigt die Kurvennote des Coaches. Die wichtigsten Kurven bekommen zusätzlich ein Schild.
+ */
+function buildCornerGlyphs(proj, corners, coachMoments, getPointY) {
+    const group = new THREE.Group();
+    const labels = new THREE.Group(); // wird nur in der Nahansicht eingeblendet (siehe tick)
+    group.add(labels);
+    const pts = proj.projected;
+    if (!corners?.length || pts.length < 3) return { group, labels };
+
+    const labelIdx = new Set();
+    for (const m of coachMoments || []) {
+        const ci = corners.findIndex((c) => c.startIdx <= m.idx && c.endIdx >= m.idx);
+        if (ci >= 0) labelIdx.add(ci);
+    }
+    [...corners.keys()]
+        .sort((a, b) => corners[b].peakLean - corners[a].peakLean)
+        .slice(0, 6)
+        .forEach((ci) => labelIdx.add(ci));
+
+    const plumbMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 });
+
+    corners.forEach((c, ci) => {
+        const pt = pts[c.apexIdx];
+        if (!pt || c.peakLean < 8) return;
+        const prev = pts[Math.max(0, c.apexIdx - 2)];
+        const next = pts[Math.min(pts.length - 1, c.apexIdx + 2)];
+        let tx = next.x - prev.x;
+        let tz = next.z - prev.z;
+        const tLen = Math.hypot(tx, tz) || 1;
+        tx /= tLen;
+        tz /= tLen;
+        const rx = -tz;
+        const rz = tx;
+        const sign = c.side === 'R' ? 1 : -1;
+        const theta = (Math.min(55, c.peakLean) * Math.PI) / 180;
+        const radius = 0.2 + Math.min(1, c.peakLean / 40) * 0.16;
+        const baseY = getPointY(pt) + 0.004;
+
+        const segs = 14;
+        const pos = [pt.x, baseY, pt.z];
+        for (let s = 0; s <= segs; s++) {
+            const a = (theta * s) / segs;
+            const off = Math.sin(a) * radius * sign;
+            pos.push(pt.x + rx * off, baseY + Math.cos(a) * radius, pt.z + rz * off);
+        }
+        const idx = [];
+        for (let s = 1; s <= segs; s++) idx.push(0, s, s + 1);
+        const fanGeo = new THREE.BufferGeometry();
+        fanGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        fanGeo.setIndex(idx);
+        const qHex = qualityHex(c.quality);
+        const fan = new THREE.Mesh(
+            fanGeo,
+            new THREE.MeshBasicMaterial({ color: qHex, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false })
+        );
+        group.add(fan);
+
+        // Lot und Schräglagen-Kante
+        const tip = [pt.x + rx * Math.sin(theta) * radius * sign, baseY + Math.cos(theta) * radius, pt.z + rz * Math.sin(theta) * radius * sign];
+        const plumbGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(pt.x, baseY, pt.z),
+            new THREE.Vector3(pt.x, baseY + radius * 1.05, pt.z)
+        ]);
+        group.add(new THREE.Line(plumbGeo, plumbMat));
+        const edgeGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(pt.x, baseY, pt.z),
+            new THREE.Vector3(tip[0], tip[1], tip[2])
+        ]);
+        group.add(new THREE.Line(edgeGeo, new THREE.LineBasicMaterial({ color: qHex })));
+
+        if (labelIdx.has(ci)) {
+            const label = makeLabelSprite(
+                `${Math.round(c.peakLean)}° ${c.side === 'R' ? 'rechts' : 'links'}`,
+                `${c.turnInV} › ${c.apexV} › ${c.exitV} km/h`,
+                qHex
+            );
+            label.position.set(pt.x, baseY + radius + 0.06, pt.z);
+            labels.add(label);
+        }
+    });
+    return { group, labels };
+}
+
+/** Baut das 3D-Straßenband (mit Querneigung in den Kurven), Schräglagen-Segel, Höhenschleier & Marker. */
+function buildTrackMeshes(proj, terrain, exaggeration, colorMode, calibratedLean, coachMoments, style, corners) {
     const group = new THREE.Group();
     const { minEle } = terrain;
     const vertScale = proj.baseVertScale * exaggeration;
@@ -313,6 +536,15 @@ function buildTrackMeshes(proj, terrain, exaggeration, colorMode, calibratedLean
     const curtainPos = [];
     const curtainCol = [];
     const curtainIdx = [];
+    // Schräglagen-Segel: steht auf Geraden senkrecht (Höhe 0) und kippt in Kurven um den echten Lagewinkel
+    const SAIL_H = 0.26;
+    const sailPos = [];
+    const sailCol = [];
+    const sailIdx = [];
+    const sailEdge = [];
+    const sailEdgeCol = [];
+    let prevTop = null;
+    const phases = style?.phases || null;
 
     for (let i = 0; i < coords.length; i++) {
         const cur = coords[i];
@@ -339,16 +571,29 @@ function buildTrackMeshes(proj, terrain, exaggeration, colorMode, calibratedLean
         const rpz = cur.z + rz * halfWidth;
 
         ribbonPos.push(lx, ly, lz, rpx, rpy, rpz);
-        const col = colorForPoint(cur.p, colorMode, leanDeg, coachLookup);
+        const col = colorForPoint(cur.p, colorMode, leanDeg, coachLookup, phases);
         ribbonCol.push(col[0], col[1], col[2], col[0], col[1], col[2]);
 
         curtainPos.push(cur.x, cur.y - 0.008, cur.z, cur.x, plinthH * 0.96, cur.z);
         curtainCol.push(col[0], col[1], col[2], col[0] * 0.35, col[1] * 0.35, col[2] * 0.35);
 
+        const leanAbs = Math.abs(leanDeg || 0);
+        const sailH = SAIL_H * Math.max(0, Math.min(1, (leanAbs - 3) / 9));
+        const th = ((leanDeg || 0) * Math.PI) / 180; // + = rechts → Segel kippt nach rechts
+        const top = [cur.x + rx * Math.sin(th) * sailH, cur.y + Math.cos(th) * sailH, cur.z + rz * Math.sin(th) * sailH];
+        sailPos.push(cur.x, cur.y, cur.z, top[0], top[1], top[2]);
+        sailCol.push(col[0] * 0.55, col[1] * 0.55, col[2] * 0.55, col[0], col[1], col[2]);
+        if (sailH > 0.01 && prevTop) {
+            sailEdge.push(prevTop[0], prevTop[1], prevTop[2], top[0], top[1], top[2]);
+            sailEdgeCol.push(col[0], col[1], col[2], col[0], col[1], col[2]);
+        }
+        prevTop = sailH > 0.01 ? top : null;
+
         if (i > 0) {
             const b = (i - 1) * 2;
             ribbonIdx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
             curtainIdx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+            sailIdx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
         }
     }
 
@@ -379,6 +624,26 @@ function buildTrackMeshes(proj, terrain, exaggeration, colorMode, calibratedLean
         depthWrite: false
     });
     group.add(new THREE.Mesh(curtainGeo, curtainMat));
+
+    const sailGeo = new THREE.BufferGeometry();
+    sailGeo.setIndex(sailIdx);
+    sailGeo.setAttribute('position', new THREE.Float32BufferAttribute(sailPos, 3));
+    sailGeo.setAttribute('color', new THREE.Float32BufferAttribute(sailCol, 3));
+    const sailMat = new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.5,
+        side: THREE.DoubleSide,
+        depthWrite: false
+    });
+    group.add(new THREE.Mesh(sailGeo, sailMat));
+
+    if (sailEdge.length) {
+        const edgeGeo = new THREE.BufferGeometry();
+        edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(sailEdge, 3));
+        edgeGeo.setAttribute('color', new THREE.Float32BufferAttribute(sailEdgeCol, 3));
+        group.add(new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ vertexColors: true })));
+    }
 
     // 3D-Stecknadeln für Start, Ziel und Coach-Punkte
     const addPin = (pt, colorHex, height = 0.34, radius = 0.068) => {
@@ -412,7 +677,24 @@ function buildTrackMeshes(proj, terrain, exaggeration, colorMode, calibratedLean
         addPin(pt, cHex, 0.28, 0.058);
     }
 
-    return { group, getPointY };
+    const glyphs = buildCornerGlyphs(proj, corners, coachMoments, getPointY);
+    group.add(glyphs.group);
+
+    return { group, getPointY, labels: glyphs.labels };
+}
+
+/** Gibt Geometrien, Materialien und Text-Texturen eines Teilbaums wieder frei. */
+function disposeObject(obj) {
+    obj.traverse((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            mats.forEach((m) => {
+                if (m.map) m.map.dispose();
+                m.dispose();
+            });
+        }
+    });
 }
 
 export default function Track3D({
@@ -420,11 +702,13 @@ export default function Track3D({
     points,
     calibratedLean,
     coachMoments = [],
+    corners = null,
+    rideStyle = null,
     focusRequest = null,
     onHoverIndex
 }) {
     const mountRef = useRef(null);
-    const [colorMode, setColorMode] = useState(ride?.hasLean ? 'lean' : 'speed');
+    const [colorMode, setColorMode] = useState(rideStyle ? 'style' : ride?.hasLean ? 'lean' : 'speed');
     const [camMode, setCamMode] = useState('orbit');
     const [exaggeration, setExaggeration] = useState(2.2);
     const [playing, setPlaying] = useState(false);
@@ -467,6 +751,7 @@ export default function Track3D({
         theta: 0.42,
         phi: 0.92,
         radius: 11.2,
+        roll: 0,
         target: new THREE.Vector3(0, 0.4, 0),
         goalTheta: 0.42,
         goalPhi: 0.92,
@@ -565,16 +850,6 @@ export default function Track3D({
         const chasePos = new THREE.Vector3();
         const chaseLook = new THREE.Vector3();
 
-        const disposeHierarchy = (obj) => {
-            obj.traverse((child) => {
-                if (child.geometry) child.geometry.dispose();
-                if (child.material) {
-                    if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
-                    else child.material.dispose();
-                }
-            });
-        };
-
         const tick = (now) => {
             rafId = requestAnimationFrame(tick);
             const dt = Math.min(0.08, (now - lastTs) / 1000);
@@ -626,8 +901,21 @@ export default function Track3D({
             const l0 = ctx.calibratedLean ? ctx.calibratedLean[idx0] : (p0.lean || 0);
             const l1 = ctx.calibratedLean ? ctx.calibratedLean[idx1] : (p1.lean || 0);
             const leanNow = (l0 || 0) + ((l1 || 0) - (l0 || 0)) * frac;
-            // Vorzeichen: positive Schräglage = Rechtskurve = Neigung nach rechts (-Z-Rotation in lokalem +Z-Vorwärtsraum)
-            ctx.bike.userData.tiltGroup.rotation.z = -((leanNow * Math.PI) / 180);
+            // Vorzeichen: positive Schräglage = Rechtskurve. Lokal zeigt +Z nach vorn und -X nach rechts,
+            // eine positive Z-Rotation kippt das Bike also nach rechts in die Kurve.
+            const leanRad = (leanNow * Math.PI) / 180;
+            const bikeData = ctx.bike.userData;
+            bikeData.tiltGroup.rotation.z = leanRad;
+            // Fahrer hängt sich zusätzlich etwas nach innen
+            bikeData.riderGroup.rotation.z = leanRad * 0.22;
+            bikeData.riderGroup.position.x = -Math.sin(leanRad) * 0.025;
+
+            // Bremslicht leuchtet beim Verzögern, Phasen-Ring zeigt die Fahrstil-Phase
+            const accNow = (p0.accel || 0) + ((p1.accel || 0) - (p0.accel || 0)) * frac;
+            bikeData.brakeMat.emissiveIntensity = accNow <= -0.55 ? Math.min(2.6, 0.8 + -accNow * 0.9) : 0.2;
+            const phaseCol = ctx.colorMode === 'style' && ctx.phases ? PHASE_RGB[ctx.phases[p0.idx]] : null;
+            if (phaseCol) bikeData.haloMat.color.setRGB(phaseCol[0], phaseCol[1], phaseCol[2]);
+            else bikeData.haloMat.color.setRGB(1, 1, 1);
 
             // Pulsierender Fokus-Ring
             if (ctx.focusRing.material.opacity > 0.02) {
@@ -653,6 +941,9 @@ export default function Track3D({
                 camera.position.lerp(chasePos, Math.min(1, dt * 5.5));
                 st.target.lerp(chaseLook, Math.min(1, dt * 6.5));
                 camera.lookAt(st.target);
+                // Kamera rollt ein Stück mit in die Kurve – so fühlt sich der Mitflug wie Fahren an
+                st.roll += (-leanRad * 0.35 - st.roll) * Math.min(1, dt * 6);
+                camera.rotateZ(st.roll);
             } else {
                 const damp = Math.min(1, dt * 9);
                 st.theta += (st.goalTheta - st.theta) * damp;
@@ -667,7 +958,11 @@ export default function Track3D({
                     st.target.z + st.radius * sinPhi * Math.cos(st.theta)
                 );
                 camera.lookAt(st.target);
+                st.roll = 0;
             }
+
+            // Kurven-Schilder nur in der Nahansicht, damit die Gesamtansicht übersichtlich bleibt
+            if (ctx.labels) ctx.labels.visible = st.camMode === 'chase' || st.radius < 8.5;
 
             renderer.render(scene, camera);
         };
@@ -676,7 +971,7 @@ export default function Track3D({
         return () => {
             cancelAnimationFrame(rafId);
             ro.disconnect();
-            disposeHierarchy(scene);
+            disposeObject(scene);
             renderer.dispose();
             threeRef.current = null;
         };
@@ -689,24 +984,20 @@ export default function Track3D({
         if (!ctx) return;
 
         while (ctx.worldGroup.children.length) {
-            const ch = ctx.worldGroup.children.pop();
-            ch.traverse((n) => {
-                if (n.geometry) n.geometry.dispose();
-                if (n.material) {
-                    if (Array.isArray(n.material)) n.material.forEach((m) => m.dispose());
-                    else n.material.dispose();
-                }
-            });
+            disposeObject(ctx.worldGroup.children.pop());
         }
 
         const diorama = buildDioramaGroup(proj, terrain, exaggeration);
-        const trackMesh = buildTrackMeshes(proj, terrain, exaggeration, colorMode, calibratedLean, coachMoments);
+        const trackMesh = buildTrackMeshes(proj, terrain, exaggeration, colorMode, calibratedLean, coachMoments, rideStyle, corners);
         ctx.worldGroup.add(diorama.group);
         ctx.worldGroup.add(trackMesh.group);
         ctx.getPointY = trackMesh.getPointY;
+        ctx.labels = trackMesh.labels;
         ctx.proj = proj;
         ctx.calibratedLean = calibratedLean;
-    }, [proj, terrain, exaggeration, colorMode, calibratedLean, coachMoments]);
+        ctx.colorMode = colorMode;
+        ctx.phases = rideStyle?.phases || null;
+    }, [proj, terrain, exaggeration, colorMode, calibratedLean, coachMoments, rideStyle, corners]);
 
     // Wenn aus dem Coach oder der Bestenliste eine Stelle angeklickt wird → Kamera hinfliegen & markieren!
     useEffect(() => {
@@ -892,6 +1183,15 @@ export default function Track3D({
     const leanAbs = Math.abs(curLean || 0);
     const leanSide = curLean < -1 ? 'L' : curLean > 1 ? 'R' : '';
 
+    // Fahrstil an der aktuellen Position: Phase + zugehörige Kurve
+    const phaseIdx = rideStyle?.phases ? rideStyle.phases[curPt.idx] : 0;
+    const phase = STYLE_PHASES[phaseIdx] || STYLE_PHASES[0];
+    const cornerIdx = rideStyle?.cornerAt ? rideStyle.cornerAt[curPt.idx] : -1;
+    const curCorner = cornerIdx >= 0 && corners ? corners[cornerIdx] : null;
+    const legend = colorMode === 'style'
+        ? STYLE_PHASES.slice(1).map((p) => ({ color: p.color, label: p.short, share: rideStyle?.shares?.[p.key] ?? null, hint: p.hint }))
+        : MODE_LEGENDS[colorMode] || [];
+
     return (
         <div className="track3d-card">
             <div
@@ -983,6 +1283,30 @@ export default function Track3D({
                     </div>
                 </div>
 
+                {/* Fahrstil an der aktuellen Position */}
+                {rideStyle && (
+                    <div className="track3d-style-row">
+                        <div className="track3d-phase-chip" style={{ '--phase': rgbCss(phase.color) }} title={phase.hint}>
+                            <span className="track3d-phase-dot" />
+                            <span className="track3d-phase-text">
+                                <strong>{phase.label}</strong>
+                                <small>{phase.hint}</small>
+                            </span>
+                        </div>
+                        {curCorner && (
+                            <div className="track3d-corner-info">
+                                <span className="stat-label">
+                                    Kurve {cornerIdx + 1}/{corners.length} · {curCorner.isHairpin ? 'Kehre' : curCorner.side === 'R' ? 'rechts' : 'links'}
+                                </span>
+                                <span className="num">
+                                    {Math.round(curCorner.peakLean)}° · {curCorner.turnInV}›{curCorner.apexV}›{curCorner.exitV} km/h
+                                    <em style={{ color: `#${qualityHex(curCorner.quality).toString(16).padStart(6, '0')}` }}> {curCorner.quality}</em>
+                                </span>
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 {/* Visuelle Schräglagen-Waage */}
                 <div className="track3d-lean-meter" aria-hidden="true">
                     <span className="track3d-lean-side">L</span>
@@ -1031,10 +1355,28 @@ export default function Track3D({
                     </button>
                 </div>
 
+                {/* Legende zur aktuellen Einfärbung */}
+                {legend.length > 0 && (
+                    <div className="track3d-legend" aria-label="Legende">
+                        {legend.map((l) => (
+                            <span key={l.label} className="track3d-legend-item" title={l.hint || undefined}>
+                                <i style={{ background: rgbCss(l.color) }} />
+                                {l.label}
+                                {l.share !== null && l.share !== undefined && <b className="num">{l.share} %</b>}
+                            </span>
+                        ))}
+                        {colorMode === 'style' && (
+                            <span className="track3d-legend-note">
+                                Segel = Schräglage · Fächer = max. Lage je Kurve (Farbe = Kurvennote)
+                            </span>
+                        )}
+                    </div>
+                )}
+
                 {/* Farb-Modus & Höhen-Überhöhung */}
                 <div className="track3d-options">
                     <div className="track3d-chip-group" role="group" aria-label="Einfärbung der 3D-Strecke">
-                        {COLOR_MODES.map((m) => (
+                        {COLOR_MODES.filter((m) => m.key !== 'style' || rideStyle).map((m) => (
                             <button
                                 type="button"
                                 key={m.key}

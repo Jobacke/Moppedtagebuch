@@ -182,6 +182,8 @@ const TourDetail = ({ onNavigate }) => {
                                 points={points}
                                 calibratedLean={coach?.calibratedLean}
                                 coachMoments={coach?.moments}
+                                corners={coach?.corners}
+                                rideStyle={coach?.style}
                                 focusRequest={focus3D}
                                 onHoverIndex={setHoverIdx}
                             />
