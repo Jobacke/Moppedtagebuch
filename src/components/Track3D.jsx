@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
-import { Play, Pause, RotateCcw, Download, Compass, Video, Eye, Mountain } from 'lucide-react';
+import { Play, Pause, RotateCcw, Download, Compass, Video, Eye, Mountain, Layers } from 'lucide-react';
 import {
     buildTrackProjection,
     buildTerrainGrid,
@@ -504,6 +504,8 @@ function buildCornerGlyphs(proj, corners, coachMoments, getPointY) {
 /** Baut das 3D-Straßenband (mit Querneigung in den Kurven), Schräglagen-Segel, Höhenschleier & Marker. */
 function buildTrackMeshes(proj, terrain, exaggeration, colorMode, calibratedLean, coachMoments, style, corners) {
     const group = new THREE.Group();
+    const guides = new THREE.Group(); // Segel + Fächer + Schilder – per Schalter ein-/ausblendbar
+    group.add(guides);
     const { minEle } = terrain;
     const vertScale = proj.baseVertScale * exaggeration;
     const plinthH = 0.24;
@@ -657,13 +659,13 @@ function buildTrackMeshes(proj, terrain, exaggeration, colorMode, calibratedLean
         side: THREE.DoubleSide,
         depthWrite: false
     });
-    group.add(new THREE.Mesh(sailGeo, sailMat));
+    guides.add(new THREE.Mesh(sailGeo, sailMat));
 
     if (sailEdge.length) {
         const edgeGeo = new THREE.BufferGeometry();
         edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(sailEdge, 3));
         edgeGeo.setAttribute('color', new THREE.Float32BufferAttribute(sailEdgeCol, 3));
-        group.add(new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ vertexColors: true })));
+        guides.add(new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ vertexColors: true })));
     }
 
     // 3D-Stecknadeln für Start, Ziel und Coach-Punkte
@@ -699,9 +701,9 @@ function buildTrackMeshes(proj, terrain, exaggeration, colorMode, calibratedLean
     }
 
     const glyphs = buildCornerGlyphs(proj, corners, coachMoments, getPointY);
-    group.add(glyphs.group);
+    guides.add(glyphs.group);
 
-    return { group, getPointY, labels: glyphs.labels };
+    return { group, getPointY, labels: glyphs.labels, guides };
 }
 
 /** Gibt Geometrien, Materialien und Text-Texturen eines Teilbaums wieder frei. */
@@ -732,6 +734,13 @@ export default function Track3D({
     const [colorMode, setColorMode] = useState(rideStyle ? 'style' : ride?.hasLean ? 'lean' : 'speed');
     const [camMode, setCamMode] = useState('orbit');
     const [exaggeration, setExaggeration] = useState(2.2);
+    const [showGuides, setShowGuides] = useState(() => {
+        try {
+            return localStorage.getItem('mopped3d.guides') !== 'off';
+        } catch {
+            return true;
+        }
+    });
     const [playing, setPlaying] = useState(false);
     const [playSpeed, setPlaySpeed] = useState(15);
     const [cursorIdx, setCursorIdx] = useState(0);
@@ -768,6 +777,7 @@ export default function Track3D({
         cursorFloat: 0,
         playing: false,
         playSpeed: 15,
+        showGuides: true,
         camMode: 'orbit',
         theta: 0.42,
         phi: 0.92,
@@ -782,6 +792,14 @@ export default function Track3D({
 
     useEffect(() => { animState.current.playing = playing; }, [playing]);
     useEffect(() => { animState.current.playSpeed = playSpeed; }, [playSpeed]);
+    useEffect(() => {
+        animState.current.showGuides = showGuides;
+        try {
+            localStorage.setItem('mopped3d.guides', showGuides ? 'on' : 'off');
+        } catch {
+            /* Speicher nicht verfügbar – Schalter gilt dann nur für diese Sitzung */
+        }
+    }, [showGuides]);
     useEffect(() => {
         animState.current.camMode = camMode;
         if (camMode === 'top') {
@@ -983,6 +1001,7 @@ export default function Track3D({
             }
 
             // Kurven-Schilder nur in der Nahansicht, damit die Gesamtansicht übersichtlich bleibt
+            if (ctx.guides) ctx.guides.visible = st.showGuides;
             if (ctx.labels) ctx.labels.visible = st.camMode === 'chase' || st.radius < 7;
 
             renderer.render(scene, camera);
@@ -1014,6 +1033,7 @@ export default function Track3D({
         ctx.worldGroup.add(trackMesh.group);
         ctx.getPointY = trackMesh.getPointY;
         ctx.labels = trackMesh.labels;
+        ctx.guides = trackMesh.guides;
         ctx.proj = proj;
         ctx.calibratedLean = calibratedLean;
         ctx.colorMode = colorMode;
@@ -1388,7 +1408,9 @@ export default function Track3D({
                         ))}
                         {colorMode === 'style' && (
                             <span className="track3d-legend-note">
-                                Segel = Schräglage · Fächer = max. Lage je Kurve (Farbe = Kurvennote)
+                                {showGuides
+                                    ? 'Segel = Schräglage · Fächer = max. Lage je Kurve (Farbe = Kurvennote)'
+                                    : 'Segel & Fächer ausgeblendet – nur die Farben der Strecke zeigen den Fahrstil'}
                             </span>
                         )}
                     </div>
@@ -1408,6 +1430,16 @@ export default function Track3D({
                             </button>
                         ))}
                     </div>
+                    <button
+                        type="button"
+                        className={`track3d-mini-chip track3d-guides-chip ${showGuides ? 'is-active' : ''}`}
+                        onClick={() => setShowGuides((v) => !v)}
+                        aria-pressed={showGuides}
+                        title="Schräglagen-Segel, Fächer und Kurven-Schilder ein- oder ausblenden"
+                    >
+                        <Layers size={12} />
+                        Segel & Fächer {showGuides ? 'an' : 'aus'}
+                    </button>
                     <div className="track3d-chip-group" role="group" aria-label="Höhen-Überhöhung">
                         <span className="stat-sub" style={{ fontSize: '0.72rem', marginRight: 2 }}>Relief</span>
                         {EXAG_OPTIONS.map((ex) => (

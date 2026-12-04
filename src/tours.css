@@ -1042,3 +1042,9 @@
   font-size: 0.68rem;
   color: var(--text-tertiary);
 }
+
+.track3d-guides-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
