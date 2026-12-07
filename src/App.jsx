@@ -25,7 +25,7 @@ import { createPinRecord, verifyPin } from './utils/pin';
 import './index.css';
 import './tours.css';
 
-const APP_VERSION = '2.5.1';
+const APP_VERSION = '2.5.2';
 
 function parseQuickUrlParams() {
   const params = new URLSearchParams(window.location.search);
@@ -215,17 +215,27 @@ function MainLayout({ onLock }) {
       <header className="topbar">
         <div className="brand">
           <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon-192.png?v=2`} alt="" width={36} height={36} draggable="false" />
-          <div className="brand-text">
+          <div className="brand-text" style={{ flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
             <span className="brand-name">Moppedtagebuch</span>
             <span
               className="brand-version"
               role="button"
               tabIndex={0}
-              style={{ cursor: 'pointer' }}
+              style={{
+                cursor: 'pointer',
+                fontSize: '11px',
+                fontWeight: 700,
+                padding: '2px 8px',
+                borderRadius: '999px',
+                background: 'rgba(255,255,255,0.1)',
+                border: '1px solid rgba(255,255,255,0.18)',
+                lineHeight: 1.35,
+                whiteSpace: 'nowrap'
+              }}
               title="Tippen zum Prüfen & Laden neuer Versionen"
               onClick={async (e) => {
                 const el = e.currentTarget;
-                const orig = `Version ${APP_VERSION}`;
+                const orig = `v${APP_VERSION}`;
                 try {
                   const res = await fetch(`${import.meta.env.BASE_URL}version.json?t=${Date.now()}`, { cache: 'no-store' });
                   if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -247,7 +257,7 @@ function MainLayout({ onLock }) {
                     u.searchParams.set('_r', String(Date.now()));
                     window.location.replace(u.toString());
                   } else {
-                    el.textContent = `✓ v${APP_VERSION} aktuell`;
+                    el.textContent = `✓ v${APP_VERSION}`;
                     setTimeout(() => { el.textContent = orig; }, 1800);
                   }
                 } catch {
@@ -256,7 +266,7 @@ function MainLayout({ onLock }) {
                 }
               }}
             >
-              Version {APP_VERSION}
+              v{APP_VERSION}
             </span>
           </div>
         </div>
