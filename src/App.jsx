@@ -25,7 +25,7 @@ import { createPinRecord, verifyPin } from './utils/pin';
 import './index.css';
 import './tours.css';
 
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.5.1';
 
 function parseQuickUrlParams() {
   const params = new URLSearchParams(window.location.search);
@@ -217,7 +217,47 @@ function MainLayout({ onLock }) {
           <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon-192.png?v=2`} alt="" width={36} height={36} draggable="false" />
           <div className="brand-text">
             <span className="brand-name">Moppedtagebuch</span>
-            <span className="brand-version">Version {APP_VERSION}</span>
+            <span
+              className="brand-version"
+              role="button"
+              tabIndex={0}
+              style={{ cursor: 'pointer' }}
+              title="Tippen zum Prüfen & Laden neuer Versionen"
+              onClick={async (e) => {
+                const el = e.currentTarget;
+                const orig = `Version ${APP_VERSION}`;
+                try {
+                  const res = await fetch(`${import.meta.env.BASE_URL}version.json?t=${Date.now()}`, { cache: 'no-store' });
+                  if (!res.ok) throw new Error('HTTP ' + res.status);
+                  const d = await res.json();
+                  const remote = d && typeof d.version === 'string' ? d.version.trim() : '';
+                  if (remote && remote !== APP_VERSION) {
+                    el.textContent = `Lade v${remote}…`;
+                    try {
+                      if ('caches' in window) {
+                        const ks = await caches.keys();
+                        await Promise.all(ks.map((k) => caches.delete(k)));
+                      }
+                      if ('serviceWorker' in navigator) {
+                        const regs = await navigator.serviceWorker.getRegistrations();
+                        await Promise.all(regs.map((r) => r.update().catch(() => {})));
+                      }
+                    } catch {}
+                    const u = new URL(window.location.href);
+                    u.searchParams.set('_r', String(Date.now()));
+                    window.location.replace(u.toString());
+                  } else {
+                    el.textContent = `✓ v${APP_VERSION} aktuell`;
+                    setTimeout(() => { el.textContent = orig; }, 1800);
+                  }
+                } catch {
+                  el.textContent = 'Offline';
+                  setTimeout(() => { el.textContent = orig; }, 1800);
+                }
+              }}
+            >
+              Version {APP_VERSION}
+            </span>
           </div>
         </div>
         <div className="topbar-actions">
