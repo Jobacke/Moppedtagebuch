@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
-    Camera,
+    ImagePlay,
     Trash2,
     X,
     Plus,
@@ -459,7 +459,7 @@ const Gallery = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
                     <div>
                         <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                            <Camera className="icon-green" /> Galerie
+                            <ImagePlay className="icon-green" /> Galerie
                         </h2>
                         <p style={{ margin: '0.25rem 0 0 0', color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
                             {activeFolderObj

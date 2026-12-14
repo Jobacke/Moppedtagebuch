@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState, useEffect } from 'react';
-import { Upload, Route as RouteIcon, Trophy, Map as MapIcon, List, Camera, ChevronRight, Mountain, Timer, Waypoints, Flag, CornerUpLeft, CornerUpRight, Gauge } from 'lucide-react';
+import { Upload, Route as RouteIcon, Trophy, Map as MapIcon, List, ImagePlay, ChevronRight, Mountain, Timer, Waypoints, Flag, CornerUpLeft, CornerUpRight, Gauge } from 'lucide-react';
 import { useRides } from '../hooks/useRides';
 import { decodeShape, formatDistance, formatDuration, scoreLabel } from '../utils/rides';
 import { formatDate, formatMonth } from '../utils/format';
@@ -12,7 +12,7 @@ const VIEWS = [
     { key: 'list', label: 'Chronik', icon: <List size={15} /> },
     { key: 'best', label: 'Rekorde', icon: <Trophy size={15} /> },
     { key: 'map', label: 'Karte', icon: <MapIcon size={15} /> },
-    { key: 'gallery', label: 'Galerie', icon: <Camera size={15} /> },
+    { key: 'gallery', label: 'Galerie', icon: <ImagePlay size={15} /> },
 ];
 
 const de = (n, digits = 0) => Number(n || 0).toLocaleString('de-DE', { maximumFractionDigits: digits, minimumFractionDigits: digits });

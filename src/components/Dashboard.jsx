@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo } from 'react';
 import {
     Wrench, Wallet, Package, Fuel, CheckCircle2, AlertTriangle, ChevronRight,
-    Gauge, Camera, Shield, Landmark, Cog, Receipt, ShieldCheck
+    Gauge, ImagePlay, Shield, Landmark, Cog, Receipt, ShieldCheck
 } from 'lucide-react';
 import { useDocument, useCollection } from '../hooks/useFirestore';
 import {
@@ -207,7 +207,7 @@ const Dashboard = ({ onOpenQuickEntry, onNavigate }) => {
                     { label: 'Tanken', icon: <Fuel size={20} />, onClick: onOpenQuickEntry },
                     { label: 'Service', icon: <Wrench size={20} />, onClick: () => onNavigate('/service', { state: { openNew: true } }) },
                     { label: 'Zubehör', icon: <Package size={20} />, onClick: () => onNavigate('/accessories', { state: { openNew: true } }) },
-                    { label: 'Foto', icon: <Camera size={20} />, onClick: () => onNavigate('/gallery') }
+                    { label: 'Galerie', icon: <ImagePlay size={20} />, onClick: () => onNavigate('/gallery') }
                 ].map((a) => (
                     <button key={a.label} type="button" className="surface surface-tappable" onClick={a.onClick}
                         style={{ padding: '0.85rem 0.25rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 600 }}>
