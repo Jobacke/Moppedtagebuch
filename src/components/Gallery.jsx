@@ -452,30 +452,56 @@ const Gallery = () => {
             />
 
             {/* Header */}
-            <div className="card" style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-                <div>
-                    <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <Camera className="icon-green" /> Galerie
-                    </h2>
-                    <p style={{ margin: '0.25rem 0 0 0', color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
-                        {activeFolderObj
-                            ? `Ordner „${activeFolderObj.name}“ • Uploads landen direkt hier`
-                            : 'Fotos & Videos (1080p Full-HD • Alben & Reisen)'}
-                    </p>
+            <div className="card" style={{ marginBottom: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+                    <div>
+                        <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <Camera className="icon-green" /> Galerie
+                        </h2>
+                        <p style={{ margin: '0.25rem 0 0 0', color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
+                            {activeFolderObj
+                                ? `Ordner „${activeFolderObj.name}“ • Uploads landen direkt hier`
+                                : 'Fotos & Videos (1080p Full-HD • Alben & Reisen)'}
+                        </p>
+                    </div>
+
+                    {/* Upload Button */}
+                    <label className="btn-primary" style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <Plus size={20} />
+                        <span>{activeFolderObj ? `In „${activeFolderObj.name}“ laden` : 'Foto / Video'}</span>
+                        <input
+                            type="file"
+                            multiple
+                            onChange={handleFileChange}
+                            style={{ display: 'none' }}
+                            accept="image/*,video/*"
+                        />
+                    </label>
                 </div>
 
-                {/* Upload Button */}
-                <label className="btn-primary" style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <Plus size={20} />
-                    <span>{activeFolderObj ? `In „${activeFolderObj.name}“ laden` : 'Foto / Video'}</span>
-                    <input
-                        type="file"
-                        multiple
-                        onChange={handleFileChange}
-                        style={{ display: 'none' }}
-                        accept="image/*,video/*"
-                    />
-                </label>
+                {/* Dezente Merkhilfe für den DJI-Video-Autopilot am Mac */}
+                <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.55rem',
+                    padding: '0.55rem 0.75rem',
+                    borderRadius: '10px',
+                    background: 'rgba(var(--accent-rgb), 0.08)',
+                    border: '1px solid rgba(var(--accent-rgb), 0.22)',
+                    fontSize: '0.79rem',
+                    lineHeight: 1.4,
+                    color: 'var(--text-secondary)'
+                }}>
+                    <Zap size={15} color="var(--kawasaki-green)" style={{ flexShrink: 0 }} />
+                    <span>
+                        <strong style={{ color: 'var(--text-primary)' }}>DJI-Autopilot am Mac:</strong>{' '}
+                        Videos einfach in <code style={{ color: 'var(--kawasaki-green)', fontWeight: 600 }}>iCloud Drive → Mopped-Video-Eingang</code> ziehen
+                        {activeFolderObj
+                            ? <> (Unterordner <code style={{ color: 'var(--text-primary)' }}>{activeFolderObj.name}</code> = dieses Album)</>
+                            : <> (Unterordner = Album-Name)</>}
+                        {' '}– 1080p-Konvertierung &amp; Upload laufen automatisch.
+                    </span>
+                </div>
             </div>
 
             {/* Ordner- & Alben-Leiste */}
