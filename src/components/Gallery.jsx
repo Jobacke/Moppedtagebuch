@@ -375,7 +375,10 @@ const Gallery = () => {
         }
     };
 
-    const isTrulyOptimized = (p) => Boolean(p.webOptimized && (!p.sizeBytes || p.sizeBytes < 65 * 1024 * 1024));
+    const isTrulyOptimized = (p) => Boolean(
+        (p.webOptimized && p.qualityProfile === '1080p-hq') ||
+        (p.webOptimized && (!p.sizeBytes || p.sizeBytes < 65 * 1024 * 1024))
+    );
 
     // Zähler für Ordner berechnen
     const folderCounts = useMemo(() => {
