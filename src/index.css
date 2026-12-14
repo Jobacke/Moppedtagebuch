@@ -1173,3 +1173,267 @@ button.list-row:active {
     padding-right: 0;
   }
 }
+
+/* --------------------------------------------------------------------------
+   3D-Showroom (Versys 1000 SE Turntable)
+   -------------------------------------------------------------------------- */
+@media (max-width: 440px) {
+  .segmented button {
+    font-size: 0.78rem;
+    gap: 0.25rem;
+    padding: 0 4px;
+  }
+}
+
+.showroom-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.showroom-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1rem;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.showroom-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.showroom-title {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.showroom-sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.showroom-stage {
+  position: relative;
+  width: 100%;
+  height: 390px;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 35%, #2b313a 0%, #15181d 65%, #0d0f13 100%);
+  border: 1px solid var(--border-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 32px -12px rgba(0, 0, 0, 0.75);
+}
+
+@media (max-width: 600px) {
+  .showroom-stage {
+    height: 340px;
+  }
+}
+
+.showroom-canvas-host {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+.showroom-canvas-host:active {
+  cursor: grabbing;
+}
+
+.showroom-loader {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  background: rgba(13, 15, 19, 0.72);
+  backdrop-filter: blur(6px);
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  font-weight: 600;
+  z-index: 4;
+}
+
+.showroom-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.16);
+  border-top-color: var(--accent, #dfe3e8);
+  animation: showroomSpin 0.8s linear infinite;
+}
+
+@keyframes showroomSpin {
+  to { transform: rotate(360deg); }
+}
+
+.showroom-error {
+  position: absolute;
+  inset: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 1rem;
+  border-radius: var(--radius-md);
+  background: rgba(20, 12, 14, 0.88);
+  border: 1px solid rgba(255, 120, 120, 0.4);
+  color: #ffb4b4;
+  font-size: 0.85rem;
+  z-index: 5;
+}
+
+.showroom-overlay-top {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 3;
+}
+
+.showroom-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(18, 20, 24, 0.76);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.showroom-pill.is-active {
+  background: rgba(var(--accent-rgb, 223, 227, 232), 0.22);
+  border-color: rgba(var(--accent-rgb, 223, 227, 232), 0.55);
+}
+
+.showroom-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.showroom-preset-btn {
+  padding: 8px 6px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.showroom-preset-btn.active {
+  color: var(--accent-contrast);
+  background: var(--metal-silver);
+  border-color: transparent;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.showroom-lean-box {
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-md);
+  background: rgba(0, 0, 0, 0.26);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.showroom-lean-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.showroom-lean-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.showroom-lean-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-primary);
+}
+
+.showroom-lean-slider {
+  width: 100%;
+  accent-color: var(--kawasaki-green, #dfe3e8);
+  cursor: pointer;
+}
+
+.showroom-lean-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.68rem;
+  color: var(--text-muted, var(--text-secondary));
+  opacity: 0.8;
+}
+
+.showroom-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.showroom-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.showroom-upload-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.showroom-mini-btn {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}

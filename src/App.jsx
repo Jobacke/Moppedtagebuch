@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { flushSync } from 'react-dom';
 import { BrowserRouter as Router, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import { Lock, Wallet, Wrench, Plus, RefreshCw, Gauge, Route as RouteIcon } from 'lucide-react';
@@ -13,6 +13,7 @@ import Gallery from './components/Gallery';
 import Tours from './components/Tours';
 import TourDetail from './components/TourDetail';
 import MachineSection from './components/MachineSection';
+const Showroom3D = lazy(() => import('./components/Showroom3D'));
 import Login from './components/Login';
 import PinLock from './components/PinLock';
 import QuickEntryModal from './components/QuickEntryModal';
@@ -25,7 +26,7 @@ import { createPinRecord, verifyPin } from './utils/pin';
 import './index.css';
 import './tours.css';
 
-const APP_VERSION = '2.6.1';
+const APP_VERSION = '2.7.0';
 
 function parseQuickUrlParams() {
   const params = new URLSearchParams(window.location.search);
@@ -143,7 +144,7 @@ function PinGate() {
   );
 }
 
-const MACHINE_PATHS = ['/tech', '/accessories', '/gallery'];
+const MACHINE_PATHS = ['/tech', '/accessories', '/gallery', '/showroom'];
 
 function MainLayout({ onLock }) {
   const navigate = useNavigate();
@@ -295,6 +296,16 @@ function MainLayout({ onLock }) {
           <Route path="/tech" element={<MachineSection onNavigate={go}><TechnicalData /></MachineSection>} />
           <Route path="/accessories" element={<MachineSection onNavigate={go}><Accessories /></MachineSection>} />
           <Route path="/gallery" element={<MachineSection onNavigate={go}><Gallery /></MachineSection>} />
+          <Route
+            path="/showroom"
+            element={
+              <MachineSection onNavigate={go}>
+                <Suspense fallback={<div className="card" style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-secondary)' }}>Lade 3D-Showroom…</div>}>
+                  <Showroom3D />
+                </Suspense>
+              </MachineSection>
+            }
+          />
         </Routes>
       </main>
 
