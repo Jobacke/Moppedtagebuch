@@ -25,7 +25,7 @@ import { createPinRecord, verifyPin } from './utils/pin';
 import './index.css';
 import './tours.css';
 
-const APP_VERSION = '2.7.4';
+const APP_VERSION = '2.8.0';
 
 function parseQuickUrlParams() {
   const params = new URLSearchParams(window.location.search);

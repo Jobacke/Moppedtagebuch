@@ -17,12 +17,16 @@ import {
     Sparkles
 } from 'lucide-react';
 import { useRides } from '../hooks/useRides';
+import { useCollection } from '../hooks/useFirestore';
 import { formatDistance, formatDuration, scoreLabel } from '../utils/rides';
 import { analyzeRideCoach } from '../utils/rideCoach';
+import { matchMediaToRide } from '../utils/tourMediaMatch';
 import { formatDate } from '../utils/format';
 import { LoadingBlock, EmptyState } from './ui';
 import TrackMap from './TrackMap';
 import RideCoach from './RideCoach';
+import TourMediaSection from './TourMediaSection';
+import MediaGalleryIcon from './MediaGalleryIcon';
 import { ProfileChart, LeanLegend } from './RideCharts';
 
 const Track3D = lazy(() => import('./Track3D'));
@@ -33,14 +37,20 @@ const de = (n, digits = 0) => Number(n || 0).toLocaleString('de-DE', { maximumFr
 const TourDetail = ({ onNavigate }) => {
     const { id } = useParams();
     const { data: rides, loading, loadTrack, removeRide, renameRide } = useRides();
+    const { data: photos, update: updatePhoto } = useCollection('photos');
     const ride = rides.find((r) => r.id === id);
     const [trackState, setTrackState] = useState({ id: null, points: null, error: null });
     const [stageMode, setStageMode] = useState('3d'); // '3d' | 'map'
-    const [panelTab, setPanelTab] = useState('coach'); // 'coach' | 'stats'
+    const [panelTab, setPanelTab] = useState('coach'); // 'coach' | 'stats' | 'media'
     const [hoverIdx, setHoverIdx] = useState(null);
     const [focusState, setFocusState] = useState({ id: null, map: null, d3: null });
     const stageRef = useRef(null);
     const focusSeqRef = useRef(0);
+
+    const tourMediaCount = useMemo(() => {
+        if (!ride || !Array.isArray(photos) || !photos.length) return 0;
+        return photos.filter((p) => matchMediaToRide(p, rides)?.ride?.id === ride.id).length;
+    }, [ride, rides, photos]);
 
     const points = trackState.id === id ? trackState.points : null;
     const trackError = trackState.id === id ? trackState.error : null;
@@ -214,7 +224,7 @@ const TourDetail = ({ onNavigate }) => {
                 )}
             </div>
 
-            {/* Umschalter zwischen persönlichem Fahr-Coach und klassischen Tour-Kennzahlen */}
+            {/* Umschalter zwischen persönlichem Fahr-Coach, Daten & Profil sowie Videos/Fotos dieser Tour */}
             <div className="segmented" role="tablist" aria-label="Auswertung" style={{ marginTop: '1rem' }}>
                 <button
                     type="button"
@@ -223,8 +233,8 @@ const TourDetail = ({ onNavigate }) => {
                     className={panelTab === 'coach' ? 'active' : ''}
                     onClick={() => setPanelTab('coach')}
                 >
-                    <Sparkles size={16} />
-                    Fahr-Coach{coach ? ` (${coach.overallScore})` : ''}
+                    <Sparkles size={15} />
+                    Coach{coach ? ` (${coach.overallScore})` : ''}
                 </button>
                 <button
                     type="button"
@@ -233,12 +243,31 @@ const TourDetail = ({ onNavigate }) => {
                     className={panelTab === 'stats' ? 'active' : ''}
                     onClick={() => setPanelTab('stats')}
                 >
-                    <Gauge size={16} />
-                    Daten & Profil
+                    <Gauge size={15} />
+                    Daten
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={panelTab === 'media'}
+                    className={panelTab === 'media' ? 'active' : ''}
+                    onClick={() => setPanelTab('media')}
+                >
+                    <MediaGalleryIcon size={16} />
+                    Medien{tourMediaCount > 0 ? ` (${tourMediaCount})` : ''}
                 </button>
             </div>
 
-            {panelTab === 'coach' ? (
+            {panelTab === 'media' ? (
+                <TourMediaSection
+                    ride={ride}
+                    rides={rides}
+                    points={points}
+                    photos={photos}
+                    onUpdatePhoto={updatePhoto}
+                    onJumpToMoment={handleInspectMoment}
+                />
+            ) : panelTab === 'coach' ? (
                 points && coach ? (
                     <RideCoach report={coach} onInspectMoment={handleInspectMoment} />
                 ) : trackError ? (

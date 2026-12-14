@@ -16,9 +16,12 @@ import {
     CheckSquare,
     Square,
     Edit3,
-    Calendar
+    Calendar,
+    Route as RouteIcon
 } from 'lucide-react';
 import { useCollection, useDocument } from '../hooks/useFirestore';
+import { useRides } from '../hooks/useRides';
+import { matchMediaToRide } from '../utils/tourMediaMatch';
 import MediaGalleryIcon from './MediaGalleryIcon';
 import { useStorage } from '../hooks/useStorage';
 
@@ -56,9 +59,10 @@ const toDateInputValue = (isoDate) => {
     return `${yyyy}-${mm}-${dd}`;
 };
 
-const Gallery = () => {
+const Gallery = ({ onNavigate }) => {
     const { data: photos, loading: photosLoading, update: updatePhoto } = useCollection('photos');
     const { data: galleryDoc, update: updateGalleryDoc } = useDocument('gallery');
+    const { data: rides } = useRides();
     const {
         uploadFile,
         deleteFile,
@@ -241,6 +245,18 @@ const Gallery = () => {
         const normalized = targetFolderId || null;
         await updatePhoto(photoId, { folderId: normalized });
     };
+
+    // Einzelnes Foto/Video einer Tour zuweisen (oder auf Auto-Erkennung zurücksetzen)
+    const handleAssignRideSingle = async (photoId, targetRideId) => {
+        const normalized = targetRideId === '__auto__' ? null : targetRideId;
+        await updatePhoto(photoId, { rideId: normalized });
+        setSelectedImg((prev) => (prev && prev.id === photoId ? { ...prev, rideId: normalized } : prev));
+    };
+
+    const selectedRideMatch = useMemo(
+        () => (selectedImg ? matchMediaToRide(selectedImg, rides) : null),
+        [selectedImg, rides]
+    );
 
     // Datum eines Fotos/Videos anpassen (für chronologische Sortierung)
     const handleUpdateItemDate = async (photoItem, newDateStr) => {
@@ -1386,6 +1402,62 @@ const Gallery = () => {
                                     }}
                                 />
                             </label>
+
+                            {/* Tour-Zuordnung (automatisch per Zeitstempel oder manuell) */}
+                            {rides && rides.length > 0 && (
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem', color: '#ccc' }} title="Zugehörige Tour">
+                                        <RouteIcon size={14} color="var(--kawasaki-green)" />
+                                        <select
+                                            value={selectedImg.rideId === 'none' ? 'none' : (selectedImg.rideId || '__auto__')}
+                                            onChange={(e) => handleAssignRideSingle(selectedImg.id, e.target.value)}
+                                            style={{
+                                                background: 'var(--anthracite-900)',
+                                                color: '#fff',
+                                                border: '1px solid rgba(255,255,255,0.2)',
+                                                borderRadius: '6px',
+                                                padding: '4px 8px',
+                                                fontSize: '0.76rem',
+                                                maxWidth: '210px'
+                                            }}
+                                        >
+                                            <option value="__auto__">
+                                                {selectedRideMatch && !selectedImg.rideId
+                                                    ? `✨ Auto: ${selectedRideMatch.ride.title}`
+                                                    : '✨ Auto-Erkennung (keine Tour)'}
+                                            </option>
+                                            <option value="none">Keine Tour</option>
+                                            {rides.map((r) => (
+                                                <option key={r.id} value={r.id}>
+                                                    {String(r.date || '').slice(0, 10)} · {r.title}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                    {selectedRideMatch?.ride && onNavigate && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const targetId = selectedRideMatch.ride.id;
+                                                closeModal();
+                                                onNavigate(`/tours/${targetId}`);
+                                            }}
+                                            style={{
+                                                background: 'rgba(var(--accent-rgb), 0.18)',
+                                                color: 'var(--kawasaki-green)',
+                                                border: '1px solid rgba(var(--accent-rgb), 0.45)',
+                                                borderRadius: '99px',
+                                                padding: '4px 10px',
+                                                fontSize: '0.74rem',
+                                                fontWeight: 700,
+                                                cursor: 'pointer'
+                                            }}
+                                        >
+                                            Zur Tour →
+                                        </button>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
                         <button

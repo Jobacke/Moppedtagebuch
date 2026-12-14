@@ -1,7 +1,7 @@
 {
   "name": "moppedtagebuch",
   "private": true,
-  "version": "2.7.4",
+  "version": "2.8.0",
   "type": "module",
   "homepage": "https://Jobacke.github.io/Moppedtagebuch",
   "scripts": {

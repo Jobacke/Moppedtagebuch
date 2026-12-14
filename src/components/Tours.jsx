@@ -2,7 +2,9 @@ import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { Upload, Route as RouteIcon, Trophy, Map as MapIcon, List, ChevronRight, Mountain, Timer, Waypoints, Flag, CornerUpLeft, CornerUpRight, Gauge } from 'lucide-react';
 import MediaGalleryIcon from './MediaGalleryIcon';
 import { useRides } from '../hooks/useRides';
+import { useCollection } from '../hooks/useFirestore';
 import { decodeShape, formatDistance, formatDuration, scoreLabel } from '../utils/rides';
+import { countMediaByRide } from '../utils/tourMediaMatch';
 import { formatDate, formatMonth } from '../utils/format';
 import { PageHeader, EmptyState, LoadingBlock, DataError, Sheet } from './ui';
 import { RouteThumb } from './RideCharts';
@@ -21,10 +23,13 @@ const de = (n, digits = 0) => Number(n || 0).toLocaleString('de-DE', { maximumFr
 /** Reiter „Touren“: Kurvenchronik mit Import, Jahresbilanz, Chronik, Rekorden, Karte und Touren-Galerie. */
 const Tours = ({ onNavigate, initialView = 'list' }) => {
     const { data: rides, loading, error, cloud, importFiles } = useRides();
+    const { data: photos } = useCollection('photos');
     const [view, setView] = useState(initialView);
     const [year, setYear] = useState('all');
     const [importState, setImportState] = useState(null);
     const fileRef = useRef(null);
+
+    const mediaCountMap = useMemo(() => countMediaByRide(photos, rides), [photos, rides]);
 
     useEffect(() => {
         setView(initialView);
@@ -84,7 +89,7 @@ const Tours = ({ onNavigate, initialView = 'list' }) => {
             </div>
 
             {view === 'gallery' ? (
-                <Gallery />
+                <Gallery onNavigate={onNavigate} />
             ) : (
                 <>
                     <DataError errors={[error]} />
@@ -128,7 +133,7 @@ const Tours = ({ onNavigate, initialView = 'list' }) => {
                                 </div>
                             </section>
 
-                            {view === 'list' && <Chronicle rides={shown} onOpen={(id) => onNavigate(`/tours/${id}`)} />}
+                            {view === 'list' && <Chronicle rides={shown} mediaCountMap={mediaCountMap} onOpen={(id) => onNavigate(`/tours/${id}`)} />}
                             {view === 'best' && <BestList rides={shown} onOpen={(id) => onNavigate(`/tours/${id}`)} />}
                             {view === 'map' && <OverviewMap rides={shown} />}
                         </>
@@ -184,7 +189,7 @@ function readChronicleOpen() {
 }
 
 /** Chronik nach Monaten – jeder Monat klappt auf/zu; der neueste ist anfangs offen, die Auswahl bleibt gespeichert. */
-function Chronicle({ rides, onOpen }) {
+function Chronicle({ rides, mediaCountMap, onOpen }) {
     const groups = useMemo(() => {
         const map = new Map();
         rides.forEach((r) => {
@@ -240,7 +245,7 @@ function Chronicle({ rides, onOpen }) {
                                     <div className="list-row-sub">
                                         {formatDate(r.date, { weekday: 'short', day: '2-digit', month: '2-digit' })} · {formatDistance(r.distance)} · {formatDuration(r.movingTime)}
                                         {r.hasLean && r.leanLeft + r.leanRight > 0 ? ` · max. ${de(Math.max(r.leanLeft, r.leanRight), 1)}°` : ''}
-                                        {' · 3D & Coach'}
+                                        {mediaCountMap?.get(r.id) ? ` · 🎬 ${mediaCountMap.get(r.id)}` : ' · 3D & Coach'}
                                     </div>
                                 </div>
                                 <ScoreBadge score={r.curveScore} />
