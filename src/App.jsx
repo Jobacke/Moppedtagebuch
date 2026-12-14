@@ -9,7 +9,6 @@ import TechnicalData from './components/TechnicalData';
 import Finance from './components/Finance';
 import Service from './components/Service';
 import Accessories from './components/Accessories';
-import Gallery from './components/Gallery';
 import Tours from './components/Tours';
 import TourDetail from './components/TourDetail';
 import MachineSection from './components/MachineSection';
@@ -26,7 +25,7 @@ import { createPinRecord, verifyPin } from './utils/pin';
 import './index.css';
 import './tours.css';
 
-const APP_VERSION = '2.7.1';
+const APP_VERSION = '2.7.2';
 
 function parseQuickUrlParams() {
   const params = new URLSearchParams(window.location.search);
@@ -144,7 +143,7 @@ function PinGate() {
   );
 }
 
-const MACHINE_PATHS = ['/tech', '/accessories', '/gallery', '/showroom'];
+const MACHINE_PATHS = ['/tech', '/accessories', '/showroom'];
 
 function MainLayout({ onLock }) {
   const navigate = useNavigate();
@@ -204,7 +203,7 @@ function MainLayout({ onLock }) {
   const isMachine = MACHINE_PATHS.includes(location.pathname);
   const tabs = [
     { path: '/', label: 'Übersicht', short: 'Start', icon: <Gauge size={22} />, active: location.pathname === '/' },
-    { path: '/tours', label: 'Touren', icon: <RouteIcon size={22} />, active: location.pathname.startsWith('/tours') },
+    { path: '/tours', label: 'Touren', icon: <RouteIcon size={22} />, active: location.pathname.startsWith('/tours') || location.pathname === '/gallery' },
     { path: '/finance', label: 'Kosten', icon: <Wallet size={22} />, active: location.pathname === '/finance' },
     { fab: true },
     { path: '/service', label: 'Service', icon: <Wrench size={22} />, active: location.pathname === '/service' },
@@ -295,7 +294,7 @@ function MainLayout({ onLock }) {
           <Route path="/service" element={<Service />} />
           <Route path="/tech" element={<MachineSection onNavigate={go}><TechnicalData /></MachineSection>} />
           <Route path="/accessories" element={<MachineSection onNavigate={go}><Accessories /></MachineSection>} />
-          <Route path="/gallery" element={<MachineSection onNavigate={go}><Gallery /></MachineSection>} />
+          <Route path="/gallery" element={<Tours onNavigate={go} initialView="gallery" />} />
           <Route
             path="/showroom"
             element={

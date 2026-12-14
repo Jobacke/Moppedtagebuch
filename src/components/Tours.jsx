@@ -1,27 +1,33 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { Upload, Route as RouteIcon, Trophy, Map as MapIcon, List, ChevronRight, Mountain, Timer, Waypoints, Flag, CornerUpLeft, CornerUpRight, Gauge } from 'lucide-react';
+import React, { useMemo, useRef, useState, useEffect } from 'react';
+import { Upload, Route as RouteIcon, Trophy, Map as MapIcon, List, Camera, ChevronRight, Mountain, Timer, Waypoints, Flag, CornerUpLeft, CornerUpRight, Gauge } from 'lucide-react';
 import { useRides } from '../hooks/useRides';
 import { decodeShape, formatDistance, formatDuration, scoreLabel } from '../utils/rides';
 import { formatDate, formatMonth } from '../utils/format';
 import { PageHeader, EmptyState, LoadingBlock, DataError, Sheet } from './ui';
 import { RouteThumb } from './RideCharts';
 import TrackMap from './TrackMap';
+import Gallery from './Gallery';
 
 const VIEWS = [
-    { key: 'list', label: 'Chronik', icon: <List size={16} /> },
-    { key: 'best', label: 'Bestenliste', icon: <Trophy size={16} /> },
-    { key: 'map', label: 'Karte', icon: <MapIcon size={16} /> },
+    { key: 'list', label: 'Chronik', icon: <List size={15} /> },
+    { key: 'best', label: 'Rekorde', icon: <Trophy size={15} /> },
+    { key: 'map', label: 'Karte', icon: <MapIcon size={15} /> },
+    { key: 'gallery', label: 'Galerie', icon: <Camera size={15} /> },
 ];
 
 const de = (n, digits = 0) => Number(n || 0).toLocaleString('de-DE', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
-/** Reiter „Touren“: Kurvenchronik mit Import, Jahresbilanz, Chronik, Bestenliste und Gesamtkarte. */
-const Tours = ({ onNavigate }) => {
+/** Reiter „Touren“: Kurvenchronik mit Import, Jahresbilanz, Chronik, Rekorden, Karte und Touren-Galerie. */
+const Tours = ({ onNavigate, initialView = 'list' }) => {
     const { data: rides, loading, error, cloud, importFiles } = useRides();
-    const [view, setView] = useState('list');
+    const [view, setView] = useState(initialView);
     const [year, setYear] = useState('all');
     const [importState, setImportState] = useState(null);
     const fileRef = useRef(null);
+
+    useEffect(() => {
+        setView(initialView);
+    }, [initialView]);
 
     const years = useMemo(() => [...new Set(rides.map((r) => String(r.date || '').slice(0, 4)).filter(Boolean))].sort().reverse(), [rides]);
     const shown = useMemo(() => (year === 'all' ? rides : rides.filter((r) => String(r.date || '').startsWith(year))), [rides, year]);
@@ -61,60 +67,71 @@ const Tours = ({ onNavigate }) => {
 
     return (
         <div className="fade-in">
-            <PageHeader title="Touren" subtitle="Kurvenchronik – 3D-Modell & Fahr-Coach je Strecke" action={importButton} />
+            <PageHeader
+                title="Touren"
+                subtitle={view === 'gallery' ? 'Fotos & Videos deiner Reisen & Alben' : 'Kurvenchronik – 3D-Modell, Fahr-Coach & Galerie'}
+                action={view === 'gallery' ? null : importButton}
+            />
             <input ref={fileRef} type="file" multiple accept=".json,.gpx,application/json,application/gpx+xml" onChange={onFiles} style={{ display: 'none' }} />
-            <DataError errors={[error]} />
 
-            {!cloud ? (
-                <EmptyState icon={<RouteIcon size={40} />} title="Nur mit Cloud-Anmeldung"
-                    text="Touren werden in deiner Cloud gespeichert. Bitte melde dich im Moppedtagebuch an." />
-            ) : loading && !rides.length ? (
-                <LoadingBlock rows={4} />
-            ) : !rides.length ? (
-                <EmptyState
-                    icon={<RouteIcon size={40} />}
-                    title="Noch keine Touren"
-                    text="Exportiere in RideLink eine Fahrt als JSON (mit Schräglage) oder GPX, sichere sie in „Dateien“ und importiere sie hier. Mehrere Dateien auf einmal gehen auch."
-                    action={<button type="button" className="btn-primary" onClick={() => fileRef.current?.click()}><Upload size={18} /> Fahrten importieren</button>}
-                />
+            <div className="segmented" role="tablist" aria-label="Bereich Touren">
+                {VIEWS.map((v) => (
+                    <button key={v.key} role="tab" aria-selected={view === v.key} className={view === v.key ? 'active' : ''} onClick={() => setView(v.key)}>
+                        {v.icon}{v.label}
+                    </button>
+                ))}
+            </div>
+
+            {view === 'gallery' ? (
+                <Gallery />
             ) : (
                 <>
-                    {years.length > 1 && (
-                        <div className="chip-row" role="tablist" aria-label="Jahr">
-                            <button type="button" className={`chip ${year === 'all' ? 'active' : ''}`} onClick={() => setYear('all')}>Gesamt</button>
-                            {years.map((y) => (
-                                <button type="button" key={y} className={`chip ${year === y ? 'active' : ''}`} onClick={() => setYear(y)}>{y}</button>
-                            ))}
-                        </div>
+                    <DataError errors={[error]} />
+
+                    {!cloud ? (
+                        <EmptyState icon={<RouteIcon size={40} />} title="Nur mit Cloud-Anmeldung"
+                            text="Touren werden in deiner Cloud gespeichert. Bitte melde dich im Moppedtagebuch an." />
+                    ) : loading && !rides.length ? (
+                        <LoadingBlock rows={4} />
+                    ) : !rides.length ? (
+                        <EmptyState
+                            icon={<RouteIcon size={40} />}
+                            title="Noch keine Touren"
+                            text="Exportiere in RideLink eine Fahrt als JSON (mit Schräglage) oder GPX, sichere sie in „Dateien“ und importiere sie hier. Mehrere Dateien auf einmal gehen auch."
+                            action={<button type="button" className="btn-primary" onClick={() => fileRef.current?.click()}><Upload size={18} /> Fahrten importieren</button>}
+                        />
+                    ) : (
+                        <>
+                            {years.length > 1 && (
+                                <div className="chip-row" role="tablist" aria-label="Jahr">
+                                    <button type="button" className={`chip ${year === 'all' ? 'active' : ''}`} onClick={() => setYear('all')}>Gesamt</button>
+                                    {years.map((y) => (
+                                        <button type="button" key={y} className={`chip ${year === y ? 'active' : ''}`} onClick={() => setYear(y)}>{y}</button>
+                                    ))}
+                                </div>
+                            )}
+
+                            <section className="paint-panel" style={{ marginTop: '0.5rem', marginBottom: '1rem' }}>
+                                <div className="stat-label">{year === 'all' ? 'Gesamtbilanz' : `Saison ${year}`}</div>
+                                <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.4rem', marginTop: 2 }}>
+                                    <span className="num tours-hero">{de(totals.km)}</span>
+                                    <span className="stat-sub" style={{ fontSize: '1rem' }}>km</span>
+                                </div>
+                                <div className="tours-kpis">
+                                    <Kpi icon={<Flag size={14} />} label="Touren" value={de(shown.length)} />
+                                    <Kpi icon={<Timer size={14} />} label="Fahrzeit" value={formatDuration(totals.time)} />
+                                    <Kpi icon={<Mountain size={14} />} label="Höhenmeter" value={de(totals.up)} />
+                                    <Kpi icon={<Waypoints size={14} />} label="Kurven" value={de(totals.curves)} />
+                                    <Kpi icon={<Gauge size={14} />} label="Ø Kurvenscore" value={de(totals.avgScore)} />
+                                    <Kpi icon={<MapIcon size={14} />} label="Länder" value={totals.countries.size ? de(totals.countries.size) : '–'} />
+                                </div>
+                            </section>
+
+                            {view === 'list' && <Chronicle rides={shown} onOpen={(id) => onNavigate(`/tours/${id}`)} />}
+                            {view === 'best' && <BestList rides={shown} onOpen={(id) => onNavigate(`/tours/${id}`)} />}
+                            {view === 'map' && <OverviewMap rides={shown} />}
+                        </>
                     )}
-
-                    <section className="paint-panel" style={{ marginTop: '0.5rem' }}>
-                        <div className="stat-label">{year === 'all' ? 'Gesamtbilanz' : `Saison ${year}`}</div>
-                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.4rem', marginTop: 2 }}>
-                            <span className="num tours-hero">{de(totals.km)}</span>
-                            <span className="stat-sub" style={{ fontSize: '1rem' }}>km</span>
-                        </div>
-                        <div className="tours-kpis">
-                            <Kpi icon={<Flag size={14} />} label="Touren" value={de(shown.length)} />
-                            <Kpi icon={<Timer size={14} />} label="Fahrzeit" value={formatDuration(totals.time)} />
-                            <Kpi icon={<Mountain size={14} />} label="Höhenmeter" value={de(totals.up)} />
-                            <Kpi icon={<Waypoints size={14} />} label="Kurven" value={de(totals.curves)} />
-                            <Kpi icon={<Gauge size={14} />} label="Ø Kurvenscore" value={de(totals.avgScore)} />
-                            <Kpi icon={<MapIcon size={14} />} label="Länder" value={totals.countries.size ? de(totals.countries.size) : '–'} />
-                        </div>
-                    </section>
-
-                    <div className="segmented" role="tablist" aria-label="Ansicht" style={{ marginTop: '1rem' }}>
-                        {VIEWS.map((v) => (
-                            <button key={v.key} role="tab" aria-selected={view === v.key} className={view === v.key ? 'active' : ''} onClick={() => setView(v.key)}>
-                                {v.icon}{v.label}
-                            </button>
-                        ))}
-                    </div>
-
-                    {view === 'list' && <Chronicle rides={shown} onOpen={(id) => onNavigate(`/tours/${id}`)} />}
-                    {view === 'best' && <BestList rides={shown} onOpen={(id) => onNavigate(`/tours/${id}`)} />}
-                    {view === 'map' && <OverviewMap rides={shown} />}
                 </>
             )}
 
