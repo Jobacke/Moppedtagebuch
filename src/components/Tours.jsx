@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState, useEffect } from 'react';
+import { useLocation, useNavigationType } from 'react-router-dom';
 import { Upload, Route as RouteIcon, Trophy, Map as MapIcon, List, ChevronRight, Mountain, Timer, Waypoints, Flag, CornerUpLeft, CornerUpRight, Gauge } from 'lucide-react';
 import MediaGalleryIcon from './MediaGalleryIcon';
 import { useRides } from '../hooks/useRides';
@@ -20,20 +21,133 @@ const VIEWS = [
 
 const de = (n, digits = 0) => Number(n || 0).toLocaleString('de-DE', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
+const TOURS_RETURN_KEY = 'mopped_tours_return_state';
+
+function readToursReturnState() {
+    try {
+        const raw = sessionStorage.getItem(TOURS_RETURN_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return null;
+        if (parsed.ts && Date.now() - parsed.ts > 2 * 60 * 60 * 1000) {
+            sessionStorage.removeItem(TOURS_RETURN_KEY);
+            return null;
+        }
+        return parsed;
+    } catch {
+        return null;
+    }
+}
+
 /** Reiter „Touren“: Kurvenchronik mit Import, Jahresbilanz, Chronik, Rekorden, Karte und Touren-Galerie. */
 const Tours = ({ onNavigate, initialView = 'list' }) => {
+    const location = useLocation();
+    const navigationType = useNavigationType();
     const { data: rides, loading, error, cloud, importFiles } = useRides();
     const { data: photos } = useCollection('photos');
-    const [view, setView] = useState(initialView);
-    const [year, setYear] = useState('all');
+
+    const [pendingRestore, setPendingRestore] = useState(() => {
+        const wantsRestore = Boolean(location.state?.restoreTours) || navigationType === 'POP';
+        if (!wantsRestore) {
+            try { sessionStorage.removeItem(TOURS_RETURN_KEY); } catch { /* ignore */ }
+            return null;
+        }
+        const saved = readToursReturnState();
+        if (saved) return saved;
+        if (location.state?.focusRideId) {
+            return {
+                rideId: location.state.focusRideId,
+                rowKey: location.state.focusRideId,
+                view: initialView,
+                year: 'all',
+                scrollY: null
+            };
+        }
+        return null;
+    });
+
+    const [view, setView] = useState(() => (initialView === 'gallery' ? 'gallery' : (pendingRestore?.view || initialView)));
+    const [year, setYear] = useState(() => pendingRestore?.year || 'all');
+    const [flashRowKey, setFlashRowKey] = useState(null);
     const [importState, setImportState] = useState(null);
     const fileRef = useRef(null);
+    const prevInitialViewRef = useRef(initialView);
 
     const mediaCountMap = useMemo(() => countMediaByRide(photos, rides), [photos, rides]);
 
     useEffect(() => {
-        setView(initialView);
+        if (prevInitialViewRef.current !== initialView) {
+            prevInitialViewRef.current = initialView;
+            setView(initialView);
+        }
     }, [initialView]);
+
+    const handleOpenRide = (rideId, rowKey = null) => {
+        try {
+            sessionStorage.setItem(TOURS_RETURN_KEY, JSON.stringify({
+                scrollY: Math.round(window.scrollY || 0),
+                view,
+                year,
+                rideId,
+                rowKey: rowKey || rideId,
+                ts: Date.now()
+            }));
+        } catch { /* ignore */ }
+        onNavigate(`/tours/${rideId}`, { state: { from: location.pathname } });
+    };
+
+    useEffect(() => {
+        if (!pendingRestore) return;
+        if (view !== 'gallery' && loading && !rides.length) return;
+
+        const targetKey = pendingRestore.rowKey || pendingRestore.rideId;
+        const savedY = typeof pendingRestore.scrollY === 'number' ? pendingRestore.scrollY : null;
+
+        let raf2 = 0;
+        const raf1 = requestAnimationFrame(() => {
+            raf2 = requestAnimationFrame(() => {
+                let el = null;
+                if (targetKey && view !== 'gallery') {
+                    const esc = (val) => (typeof CSS !== 'undefined' && CSS.escape
+                        ? CSS.escape(String(val))
+                        : String(val).replace(/"/g, '\\"'));
+                    el = document.querySelector(`[data-return-key="${esc(targetKey)}"]`)
+                        || (pendingRestore.rideId ? document.querySelector(`[data-ride-id="${esc(pendingRestore.rideId)}"]`) : null);
+                }
+
+                if (el) {
+                    if (savedY !== null && savedY >= 0) {
+                        window.scrollTo({ top: savedY, behavior: 'instant' });
+                        const rect = el.getBoundingClientRect();
+                        const topSafe = 80;
+                        const bottomSafe = window.innerHeight - 104;
+                        if (rect.top < topSafe || rect.bottom > bottomSafe) {
+                            el.scrollIntoView({ block: 'center', behavior: 'instant' });
+                        }
+                    } else {
+                        el.scrollIntoView({ block: 'center', behavior: 'instant' });
+                    }
+                    setFlashRowKey(el.getAttribute('data-return-key') || targetKey);
+                } else if (savedY !== null && savedY >= 0) {
+                    window.scrollTo({ top: savedY, behavior: 'instant' });
+                }
+
+                try { sessionStorage.removeItem(TOURS_RETURN_KEY); } catch { /* ignore */ }
+                setPendingRestore(null);
+            });
+        });
+
+        return () => {
+            cancelAnimationFrame(raf1);
+            if (raf2) cancelAnimationFrame(raf2);
+        };
+    }, [pendingRestore, loading, rides.length, view]);
+
+    useEffect(() => {
+        if (!flashRowKey) return;
+        const t = setTimeout(() => setFlashRowKey(null), 1700);
+        return () => clearTimeout(t);
+    }, [flashRowKey]);
 
     const years = useMemo(() => [...new Set(rides.map((r) => String(r.date || '').slice(0, 4)).filter(Boolean))].sort().reverse(), [rides]);
     const shown = useMemo(() => (year === 'all' ? rides : rides.filter((r) => String(r.date || '').startsWith(year))), [rides, year]);
@@ -133,8 +247,22 @@ const Tours = ({ onNavigate, initialView = 'list' }) => {
                                 </div>
                             </section>
 
-                            {view === 'list' && <Chronicle rides={shown} mediaCountMap={mediaCountMap} onOpen={(id) => onNavigate(`/tours/${id}`)} />}
-                            {view === 'best' && <BestList rides={shown} onOpen={(id) => onNavigate(`/tours/${id}`)} />}
+                            {view === 'list' && (
+                                <Chronicle
+                                    rides={shown}
+                                    mediaCountMap={mediaCountMap}
+                                    focusRideId={pendingRestore?.rideId || null}
+                                    flashRowKey={flashRowKey}
+                                    onOpen={(id) => handleOpenRide(id, id)}
+                                />
+                            )}
+                            {view === 'best' && (
+                                <BestList
+                                    rides={shown}
+                                    flashRowKey={flashRowKey}
+                                    onOpen={(id, rowKey) => handleOpenRide(id, rowKey)}
+                                />
+                            )}
                             {view === 'map' && <OverviewMap rides={shown} />}
                         </>
                     )}
@@ -189,7 +317,7 @@ function readChronicleOpen() {
 }
 
 /** Chronik nach Monaten – jeder Monat klappt auf/zu; der neueste ist anfangs offen, die Auswahl bleibt gespeichert. */
-function Chronicle({ rides, mediaCountMap, onOpen }) {
+function Chronicle({ rides, mediaCountMap, focusRideId, flashRowKey, onOpen }) {
     const groups = useMemo(() => {
         const map = new Map();
         rides.forEach((r) => {
@@ -200,9 +328,27 @@ function Chronicle({ rides, mediaCountMap, onOpen }) {
         return [...map.entries()];
     }, [rides]);
 
+    const focusMonthKey = useMemo(() => {
+        if (!focusRideId) return null;
+        const found = rides.find((r) => r.id === focusRideId);
+        return found ? String(found.date || '').slice(0, 7) : null;
+    }, [rides, focusRideId]);
+
     const latest = groups[0]?.[0];
     const [openState, setOpenState] = useState(readChronicleOpen);
     const isOpenIn = (state, key) => (key in state ? state[key] : key === latest);
+
+    useEffect(() => {
+        if (!focusMonthKey) return;
+        setOpenState((prev) => {
+            if (isOpenIn(prev, focusMonthKey)) return prev;
+            const next = { ...prev, [focusMonthKey]: true };
+            try {
+                localStorage.setItem(CHRONICLE_OPEN_KEY, JSON.stringify(next));
+            } catch { /* ignore */ }
+            return next;
+        });
+    }, [focusMonthKey]);
 
     const toggle = (key) => {
         setOpenState((prev) => {
@@ -216,7 +362,7 @@ function Chronicle({ rides, mediaCountMap, onOpen }) {
 
     return groups.map(([key, list]) => {
         const km = list.reduce((s, r) => s + (r.distance || 0), 0);
-        const open = isOpenIn(openState, key);
+        const open = isOpenIn(openState, key) || key === focusMonthKey;
         const panelId = `chronicle-${key}`;
         return (
             <section key={key}>
@@ -238,7 +384,14 @@ function Chronicle({ rides, mediaCountMap, onOpen }) {
                 {open && (
                     <div id={panelId} className="card list" style={{ padding: 0 }}>
                         {list.map((r) => (
-                            <button type="button" key={r.id} className="list-row surface-tappable" onClick={() => onOpen(r.id)}>
+                            <button
+                                type="button"
+                                key={r.id}
+                                data-ride-id={r.id}
+                                data-return-key={r.id}
+                                className={`list-row surface-tappable${flashRowKey === r.id ? ' tour-return-flash' : ''}`}
+                                onClick={() => onOpen(r.id)}
+                            >
                                 <RouteThumb shape={r.shape} />
                                 <div className="list-row-main">
                                     <div className="list-row-title">{r.title}</div>
@@ -259,7 +412,7 @@ function Chronicle({ rides, mediaCountMap, onOpen }) {
     });
 }
 
-function BestList({ rides, onOpen }) {
+function BestList({ rides, flashRowKey, onOpen }) {
     const records = useMemo(() => {
         const best = (fn) => rides.reduce((a, r) => (a === null || fn(r) > fn(a) ? r : a), null);
         const withLean = rides.filter((r) => r.hasLean);
@@ -287,32 +440,52 @@ function BestList({ rides, onOpen }) {
         <>
             <h3 className="section-title">Rekorde</h3>
             <div className="card list" style={{ padding: 0 }}>
-                {records.map((it) => (
-                    <button type="button" key={it.label} className="list-row surface-tappable" onClick={() => onOpen(it.ride.id)}>
-                        <div className="icon-bubble">{it.icon}</div>
-                        <div className="list-row-main">
-                            <div className="list-row-title">{it.label}</div>
-                            <div className="list-row-sub">{it.ride.title} · {formatDate(it.ride.date)}</div>
-                        </div>
-                        <div className="list-row-value">{it.value}</div>
-                    </button>
-                ))}
+                {records.map((it) => {
+                    const rowKey = `record:${it.label}`;
+                    return (
+                        <button
+                            type="button"
+                            key={it.label}
+                            data-ride-id={it.ride.id}
+                            data-return-key={rowKey}
+                            className={`list-row surface-tappable${flashRowKey === rowKey ? ' tour-return-flash' : ''}`}
+                            onClick={() => onOpen(it.ride.id, rowKey)}
+                        >
+                            <div className="icon-bubble">{it.icon}</div>
+                            <div className="list-row-main">
+                                <div className="list-row-title">{it.label}</div>
+                                <div className="list-row-sub">{it.ride.title} · {formatDate(it.ride.date)}</div>
+                            </div>
+                            <div className="list-row-value">{it.value}</div>
+                        </button>
+                    );
+                })}
             </div>
 
             {curves.length > 0 && (
                 <>
                     <h3 className="section-title">Top 10 Kurven</h3>
                     <div className="card list" style={{ padding: 0 }}>
-                        {curves.map((c, i) => (
-                            <button type="button" key={`${c.ride.id}-${c.idx}`} className="list-row surface-tappable" onClick={() => onOpen(c.ride.id)}>
-                                <div className="rank-bubble num">{i + 1}</div>
-                                <div className="list-row-main">
-                                    <div className="list-row-title">{c.side === 'L' ? 'Linkskurve' : 'Rechtskurve'} · {c.speed} km/h</div>
-                                    <div className="list-row-sub">{c.ride.title} · {formatDate(c.ride.date)}</div>
-                                </div>
-                                <div className="list-row-value">{de(c.lean, 1)}°</div>
-                            </button>
-                        ))}
+                        {curves.map((c, i) => {
+                            const rowKey = `curve:${c.ride.id}-${c.idx}`;
+                            return (
+                                <button
+                                    type="button"
+                                    key={`${c.ride.id}-${c.idx}`}
+                                    data-ride-id={c.ride.id}
+                                    data-return-key={rowKey}
+                                    className={`list-row surface-tappable${flashRowKey === rowKey ? ' tour-return-flash' : ''}`}
+                                    onClick={() => onOpen(c.ride.id, rowKey)}
+                                >
+                                    <div className="rank-bubble num">{i + 1}</div>
+                                    <div className="list-row-main">
+                                        <div className="list-row-title">{c.side === 'L' ? 'Linkskurve' : 'Rechtskurve'} · {c.speed} km/h</div>
+                                        <div className="list-row-sub">{c.ride.title} · {formatDate(c.ride.date)}</div>
+                                    </div>
+                                    <div className="list-row-value">{de(c.lean, 1)}°</div>
+                                </button>
+                            );
+                        })}
                     </div>
                     <p className="stat-sub" style={{ marginTop: '0.6rem' }}>Schräglage gemessen vom RideLink WingMan.</p>
                 </>

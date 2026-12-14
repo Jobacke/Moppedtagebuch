@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { flushSync } from 'react-dom';
-import { BrowserRouter as Router, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, useNavigate, useLocation, useNavigationType } from 'react-router-dom';
 import { Lock, Wallet, Wrench, Plus, RefreshCw, Gauge, Route as RouteIcon } from 'lucide-react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { useDocument, useCollection, triggerManualFirestoreRefresh } from './hooks/useFirestore';
@@ -25,7 +25,7 @@ import { createPinRecord, verifyPin } from './utils/pin';
 import './index.css';
 import './tours.css';
 
-const APP_VERSION = '2.8.0';
+const APP_VERSION = '2.8.1';
 
 function parseQuickUrlParams() {
   const params = new URLSearchParams(window.location.search);
@@ -148,6 +148,7 @@ const MACHINE_PATHS = ['/tech', '/accessories', '/showroom'];
 function MainLayout({ onLock }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
 
   const { data: techData, update: updateTechData } = useDocument('technical_data');
   const { add: addFinanceEntry } = useCollection('finance');
@@ -174,10 +175,29 @@ function MainLayout({ onLock }) {
     return () => clearInterval(interval);
   }, []);
 
-  // Beim Seitenwechsel nach oben scrollen
+  // Beim Seitenwechsel nach oben scrollen – außer beim Zurückkehren in die Touren-Liste
   useEffect(() => {
-    window.scrollTo({ top: 0 });
-  }, [location.pathname]);
+    const isToursOrGallery = location.pathname === '/tours' || location.pathname === '/gallery';
+    const isTourDetail = location.pathname.startsWith('/tours/');
+    if (!isToursOrGallery && !isTourDetail) {
+      try {
+        sessionStorage.removeItem('mopped_tours_return_state');
+      } catch { /* ignore */ }
+    }
+    const shouldRestoreTours = isToursOrGallery && (
+      Boolean(location.state?.restoreTours) ||
+      (navigationType === 'POP' && (() => {
+        try {
+          return Boolean(sessionStorage.getItem('mopped_tours_return_state'));
+        } catch {
+          return false;
+        }
+      })())
+    );
+    if (!shouldRestoreTours) {
+      window.scrollTo({ top: 0 });
+    }
+  }, [location.pathname, location.key, location.state, navigationType]);
 
   const handleManualSync = () => {
     setIsRefreshing(true);

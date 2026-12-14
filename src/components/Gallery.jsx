@@ -1439,8 +1439,19 @@ const Gallery = ({ onNavigate }) => {
                                             type="button"
                                             onClick={() => {
                                                 const targetId = selectedRideMatch.ride.id;
+                                                try {
+                                                    sessionStorage.setItem('mopped_tours_return_state', JSON.stringify({
+                                                        scrollY: Math.round(window.scrollY || 0),
+                                                        view: 'gallery',
+                                                        year: 'all',
+                                                        rideId: targetId,
+                                                        ts: Date.now()
+                                                    }));
+                                                } catch { /* ignore */ }
                                                 closeModal();
-                                                onNavigate(`/tours/${targetId}`);
+                                                onNavigate(`/tours/${targetId}`, {
+                                                    state: { from: window.location.pathname.endsWith('/gallery') ? '/gallery' : '/tours' }
+                                                });
                                             }}
                                             style={{
                                                 background: 'rgba(var(--accent-rgb), 0.18)',

@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useLocation } from 'react-router-dom';
 import {
     ChevronLeft,
     Pencil,
@@ -36,6 +36,7 @@ const de = (n, digits = 0) => Number(n || 0).toLocaleString('de-DE', { maximumFr
 /** Detailansicht einer Tour: Interaktives 3D-Streckenmodell, 2D-Karte, persönlicher Fahr-Coach, Kennzahlen & Profil. */
 const TourDetail = ({ onNavigate }) => {
     const { id } = useParams();
+    const location = useLocation();
     const { data: rides, loading, loadTrack, removeRide, renameRide } = useRides();
     const { data: photos, update: updatePhoto } = useCollection('photos');
     const ride = rides.find((r) => r.id === id);
@@ -80,11 +81,19 @@ const TourDetail = ({ onNavigate }) => {
         return m;
     }, [points, ride]);
 
+    const handleBack = () => {
+        if (location.state?.from === '/gallery') {
+            onNavigate('/gallery', { state: { restoreTours: true } });
+        } else {
+            onNavigate('/tours', { state: { restoreTours: true, focusRideId: ride?.id || id } });
+        }
+    };
+
     if (loading && !ride) return <LoadingBlock rows={4} />;
     if (!ride) {
         return (
             <EmptyState icon={<RouteIcon size={40} />} title="Tour nicht gefunden"
-                action={<button type="button" className="secondary-btn" onClick={() => onNavigate('/tours')}>Zur Übersicht</button>} />
+                action={<button type="button" className="secondary-btn" onClick={handleBack}>Zur Übersicht</button>} />
         );
     }
 
@@ -141,7 +150,7 @@ const TourDetail = ({ onNavigate }) => {
     const onDelete = async () => {
         if (!window.confirm(`„${ride.title}“ wirklich löschen? Die Tour kann danach erneut importiert werden.`)) return;
         await removeRide(ride.id);
-        onNavigate('/tours');
+        onNavigate('/tours', { state: { restoreTours: true } });
     };
 
     const topCurves = ride.topCurves || [];
@@ -149,7 +158,7 @@ const TourDetail = ({ onNavigate }) => {
     return (
         <div className="fade-in">
             <div className="tour-head">
-                <button type="button" className="icon-btn" onClick={() => onNavigate('/tours')} aria-label="Zurück zu den Touren"><ChevronLeft size={20} /></button>
+                <button type="button" className="icon-btn" onClick={handleBack} aria-label="Zurück zu den Touren"><ChevronLeft size={20} /></button>
                 <div style={{ minWidth: 0, flex: 1 }}>
                     <h2 className="page-title" style={{ fontSize: '1.3rem' }}>{ride.title}</h2>
                     <p className="page-subtitle">
